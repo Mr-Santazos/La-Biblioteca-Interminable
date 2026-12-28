@@ -1,5 +1,6 @@
 package com.mrsantazos.biblioteca
 
+import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.TitleNormalizer.normalize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -31,5 +32,15 @@ class TitleNormalizerTest {
         assertEquals("ultimate", normalize("Ultimate"))
         assertEquals("???", normalize("???"))
         assertNotEquals("", normalize("原神"))
+    }
+
+    @Test fun `quita lo que anade una tienda de claves`() {
+        for (title in listOf(
+            "Elden Ring - PC (Steam)", "Elden Ring PC (Steam) Europe", "Comprar Elden Ring pc juego steam europe",
+            "Elden Ring - PC (Steam) - Europe & North America", "Elden Ring [Global]", "Elden Ring",
+        )) assertEquals(title, "Elden Ring", TitleNormalizer.withoutShop(title))
+        for (title in listOf("Steam", "The Game", "Among Us", "Ruined King", "Dragon Age: Origins", "Bus Simulator 21")) {
+            assertEquals(title, TitleNormalizer.withoutShop(title))
+        }
     }
 }

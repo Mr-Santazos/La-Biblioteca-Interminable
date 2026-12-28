@@ -104,6 +104,7 @@ fun WishGameScreen(
                     if (index > 0) HorizontalDivider()
                     OfferRow(
                         offer,
+                        game.edition(offer),
                         Modifier.clickable(onClickLabel = "Abrir la tienda") { onOpenUrl(offer.url) }.padding(vertical = 14.dp),
                     )
                 }

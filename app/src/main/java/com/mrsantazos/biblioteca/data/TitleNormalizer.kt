@@ -66,6 +66,31 @@ object TitleNormalizer {
     /** Además, sin lo que suele indicar otra versión del juego, como «Remastered». Solo sirve para sugerir. */
     fun looseCore(title: String): String = strip(normalize(title), listOf(edition, editions, platforms, reissues))
 
+    private val buy = Regex("^(?:comprar|buy) ", RegexOption.IGNORE_CASE)
+    private const val SHOP =
+        "pc|steam|epic games(?: store)?|gog(?:\\.com)?|ubisoft connect|uplay|ea app|battle\\.?net|rockstar(?: games launcher)?|" +
+            "microsoft store|windows(?: 1[01])?|xbox(?: one| series x\\W?s| series x)?|ps[45]|playstation [45]|nintendo switch|" +
+            "europe|emea|eu|worldwide|north america|united states|row|rest of the world"
+    /** Palabras que también pueden acabar un título: solo se quitan entre paréntesis, tras un guion o tras otra de estas. */
+    private const val SHOP_WORD = "$SHOP|juego|game|key|clave|global|switch|mac|origin|europa|españa|spain|&|and|y"
+    private val shopEnding = Regex(
+        "(?:\\s+(?:$SHOP)|\\s*[(\\[](?:$SHOP_WORD)[)\\]]|\\s+[-–—|]\\s*(?:$SHOP_WORD))$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val nextShopEnding = Regex("(?:${shopEnding.pattern}|\\s+(?:$SHOP_WORD|[-–—|]))$", RegexOption.IGNORE_CASE)
+
+    /** El título sin lo que añade una tienda de claves: «Elden Ring - PC (Steam) Europe» es «Elden Ring». */
+    fun withoutShop(title: String): String {
+        val whole = title.trim().replace(buy, "")
+        var current = whole.replace(shopEnding, "")
+        if (current == whole) return whole
+        while (true) {
+            val next = current.replace(nextShopEnding, "")
+            if (next == current) return current.trim().ifEmpty { whole }
+            current = next
+        }
+    }
+
     private fun strip(title: String, endings: List<Regex>): String {
         var current = title
         while (true) {

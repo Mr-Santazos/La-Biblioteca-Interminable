@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.4.3
+
+Un juego que está en las dos listas de deseos sale una sola vez, con el precio de cada tienda.
+
+- Se reconoce aunque el título lleve la plataforma, la región o la edición. Si las ediciones son distintas, se indica junto al precio.
+
 ## 0.4.2
 
 Corrige la entrada en Instant Gaming con Google, que se quedaba en blanco.

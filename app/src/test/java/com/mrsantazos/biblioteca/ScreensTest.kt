@@ -269,7 +269,7 @@ class ScreensTest {
             listOf(
                 wish(WishSource.STEAM, "1", "Hollow Knight: Silksong", 1999),
                 wish(WishSource.STEAM, "2", "ELDEN RING", 5999),
-                wish(WishSource.INSTANT_GAMING, "9", "Elden Ring", 3249, 5999),
+                wish(WishSource.INSTANT_GAMING, "9", "Elden Ring Shadow Edition - PC (Steam) Europe", 3249, 5999),
                 wish(WishSource.STEAM, "3", "Hades", 612, 2450),
                 wish(WishSource.STEAM, "4", "Juego sin fecha", null),
             ),
@@ -284,6 +284,8 @@ class ScreensTest {
             ) { HomeBar(HomeTab.WISHES) {} }
         }
         compose.onNode(hasText("Ya lo tienes en Steam, Epic, Físico · Switch")).assertExists()
+        assertEquals(4, wished.size)
+        compose.onNodeWithText("Elden Ring Shadow Edition").assertExists()
         compose.onNodeWithText("−46 %").assertExists()
         compose.onNodeWithText("32,49 €").performClick()
         assertEquals("ELDEN RING", opened)

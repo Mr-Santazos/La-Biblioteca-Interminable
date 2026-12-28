@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameWithCopies
-import com.mrsantazos.biblioteca.data.SameGameFinder
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
@@ -48,6 +47,9 @@ import com.mrsantazos.biblioteca.data.WishStatus
  */
 data class WishedGame(val title: String, val offers: List<Wish>, val owned: GameWithCopies?) {
     val best get() = offers.first()
+
+    /** La edición de una oferta, si no es la del título. */
+    fun edition(offer: Wish) = name(offer).takeIf { TitleNormalizer.normalize(it) != TitleNormalizer.normalize(title) }
     val steamAppId get() = offers.find { it.source == WishSource.STEAM }?.externalId?.toLongOrNull()
 
     /** Para enseñar su carátula como las de la biblioteca. */
@@ -63,12 +65,18 @@ data class WishedGame(val title: String, val offers: List<Wish>, val owned: Game
         fun group(wishes: List<Wish>, library: List<GameWithCopies>): List<WishedGame> {
             val owned = library.filter { it.copies.isNotEmpty() }
             val byAppId = owned.filter { it.game.steamAppId != null }.associateBy { it.game.steamAppId }
-            val byTitle = owned.flatMap { item -> SameGameFinder.titles(item).map { it to item } }.toMap()
-            return wishes.groupBy { TitleNormalizer.normalize(it.title) }.map { (key, offers) ->
-                val game = WishedGame(offers.minBy { it.source }.title, offers.sortedBy(::cost), null)
+            val byTitle = owned.flatMap { item ->
+                (item.copies.map { it.title } + item.game.title).map { TitleNormalizer.core(it) to item }
+            }.toMap()
+            // Cada tienda escribe el título a su manera, y puede tener apuntada otra edición.
+            return wishes.groupBy { TitleNormalizer.core(name(it)) }.map { (key, offers) ->
+                val title = offers.map(::name).minWith(compareBy({ TitleNormalizer.normalize(it).length }, { offers.indexOfFirst { o -> name(o) == it } }))
+                val game = WishedGame(title, offers.sortedBy(::cost), null)
                 game.copy(owned = byTitle[key] ?: game.steamAppId?.let { byAppId[it] })
             }
         }
+
+        internal fun name(wish: Wish) = TitleNormalizer.withoutShop(wish.title)
 
         internal fun cost(wish: Wish) = if (wish.free) 0 else wish.price ?: Int.MAX_VALUE
     }
@@ -163,24 +171,28 @@ private fun WishRow(game: WishedGame, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
-            game.offers.forEach { OfferRow(it, Modifier.padding(vertical = 4.dp)) }
+            game.offers.forEach { OfferRow(it, game.edition(it), Modifier.padding(vertical = 4.dp)) }
         }
     }
 }
 
 @Composable
-internal fun OfferRow(offer: Wish, modifier: Modifier = Modifier) {
+internal fun OfferRow(offer: Wish, edition: String?, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            offer.source.label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                offer.source.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            edition?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (offer.discount > 0) {
             Text("−${offer.discount} %", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
             Text(

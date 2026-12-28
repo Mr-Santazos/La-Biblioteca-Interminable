@@ -37,7 +37,7 @@ class InstantGamingClient(
     /** Los mismos juegos con el precio de ahora. Los que no aparezcan en el buscador conservan el anterior. */
     suspend fun refresh(wishes: List<Wish>): List<Wish> = wishes.mapIndexed { index, wish ->
         if (index > 0) pause(1_500)
-        val hit = search(TitleNormalizer.searchable(wish.title)).find { it["prod_id"].text == wish.externalId }
+        val hit = search(TitleNormalizer.searchable(TitleNormalizer.withoutShop(wish.title))).find { it["prod_id"].text == wish.externalId }
         if (hit == null) {
             wish
         } else {
