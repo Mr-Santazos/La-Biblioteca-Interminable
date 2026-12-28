@@ -2,6 +2,15 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.5.0
+
+Idiomas de cada juego, descripciones en castellano y más formas de ordenar «Próximos».
+
+- La ficha dice si el juego está en castellano, y en qué idiomas están las voces, los textos y los subtítulos.
+- Filtros por idioma de las voces, los textos y los subtítulos.
+- Las descripciones que solo están en inglés se traducen en el propio móvil.
+- «Próximos» se puede ordenar por duración, Metacritic o título, sin perder tu orden.
+
 ## 0.4.4
 
 Filtro en la lista de deseos: todos, los que no tienes o los que ya tienes.

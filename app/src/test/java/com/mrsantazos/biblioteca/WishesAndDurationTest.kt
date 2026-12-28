@@ -3,13 +3,19 @@ package com.mrsantazos.biblioteca
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.mrsantazos.biblioteca.data.BibliotecaDatabase
+import com.mrsantazos.biblioteca.data.GameInfo
+import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.LibraryRepository
+import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.DurationClient
+import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.info.GameLookup
+import com.mrsantazos.biblioteca.info.LanguageClient
 import com.mrsantazos.biblioteca.info.SourceHealth
+import com.mrsantazos.biblioteca.info.SpanishDetails
 import com.mrsantazos.biblioteca.stores.Credentials
 import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import com.mrsantazos.biblioteca.stores.SteamClient
@@ -140,6 +146,36 @@ class WishesAndDurationTest {
         assertNull(lookup.duration("Hades"))
         repeat(2) { assertEquals(60, lookup.duration("Hades")?.main) }
         assertEquals(3, asked)
+    }
+
+    @Test fun `los idiomas se piden por tandas y las descripciones se traducen`() = runBlocking {
+        answer = {
+            ok(
+                """{"response":{"store_items":[{"appid":620,"supported_languages":[
+                {"elanguage":0,"supported":true,"full_audio":true,"subtitles":true},
+                {"elanguage":5,"supported":true,"full_audio":true},{"elanguage":-1,"eadditionallanguage":3,"supported":true}]}]}}""",
+            )
+        }
+        suspend fun add(title: String, appId: Long, description: String): Long {
+            val id = repository.addManual(title, Store.PHYSICAL, "PS3")
+            repository.setFoundInfo(id, FoundInfo(appId, info = GameInfo(0, description, source = "Steam", sourceUrl = "")))
+            return id
+        }
+        val portal = add("Portal 2", 620, "The sequel to the acclaimed Portal")
+        val other = add("Otro", 7, "El juego de la vida")
+        val translated = mutableListOf<String>()
+        val client = LanguageClient(http, SourceHealth(), url)
+        val details = SpanishDetails(repository, client::find, { translated += it; "La secuela" }, {})
+        details.refresh()
+        val languages = repository.languages.first()
+        assertEquals(setOf(Language.SPANISH, Language.ENGLISH), languages[portal]?.audioLanguages)
+        assertEquals(setOf(Language.ENGLISH), languages[portal]?.subtitleLanguages)
+        assertEquals("", languages[other]?.text)
+        assertEquals(listOf("The sequel to the acclaimed Portal"), translated)
+        assertEquals("La secuela", repository.info(portal).first()?.descriptionEs)
+        details.refresh()
+        assertEquals(1, requests.size) // Lo que Steam no sabe no se pide cada vez.
+        assertEquals(1, translated.size)
     }
 
     @Test fun `si una lista falla se conserva lo que habia`() = runBlocking {

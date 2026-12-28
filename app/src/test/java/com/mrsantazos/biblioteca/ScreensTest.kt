@@ -29,8 +29,10 @@ import com.mrsantazos.biblioteca.data.Account
 import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameInfo
+import com.mrsantazos.biblioteca.data.GameLanguages
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.InfoCount
+import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.SameGame
 import com.mrsantazos.biblioteca.data.Store
@@ -52,6 +54,7 @@ import com.mrsantazos.biblioteca.ui.GameScreen
 import com.mrsantazos.biblioteca.ui.HomeBar
 import com.mrsantazos.biblioteca.ui.HomeTab
 import com.mrsantazos.biblioteca.ui.ImportDialog
+import com.mrsantazos.biblioteca.ui.InfoSection
 import com.mrsantazos.biblioteca.ui.LibraryFilter
 import com.mrsantazos.biblioteca.ui.LibraryScreen
 import com.mrsantazos.biblioteca.ui.LibraryState
@@ -64,6 +67,7 @@ import com.mrsantazos.biblioteca.ui.WishGameScreen
 import com.mrsantazos.biblioteca.ui.WishScreen
 import com.mrsantazos.biblioteca.ui.WishedGame
 import com.mrsantazos.biblioteca.ui.formatDuration
+import com.mrsantazos.biblioteca.ui.spanishSummary
 import com.mrsantazos.biblioteca.update.Update
 import com.mrsantazos.biblioteca.update.UpdateState
 import org.junit.Assert.assertEquals
@@ -125,6 +129,11 @@ class ScreensTest {
 
     private val genres = mapOf(1L to listOf("Plataformas"), 2L to listOf("Acción"), 4L to listOf("Acción", "Rol"), 9L to listOf("Rol"))
 
+    private val languages = mapOf(
+        2L to GameLanguages(2, audio = "0", text = "0,5,2", subtitles = "0,5"),
+        4L to GameLanguages(4, audio = "0,5", text = "0,5,27", subtitles = "0,5"),
+    )
+
     private val info = GameInfo(
         gameId = 4,
         description = "Desafía al dios de los muertos y escapa del Inframundo en este juego de acción.",
@@ -139,7 +148,9 @@ class ScreensTest {
 
     private fun state(filter: LibraryFilter) = LibraryState(
         loading = false,
-        games = filter.apply(games, genres),
+        games = filter.apply(games, genres, languages),
+        audio = listOf(Language.SPANISH, Language.ENGLISH),
+        text = listOf(Language.SPANISH, Language.ENGLISH),
         total = games.size,
         halfway = games.count { it.game.played && !it.game.completed },
         genres = genres.values.flatten().distinct().sorted(),
@@ -244,6 +255,41 @@ class ScreensTest {
         )
     }
 
+    @Test fun `filtrar por idioma`() {
+        showLibrary(dark = true)
+        compose.onNodeWithText("Textos").performScrollTo().performClick()
+        compose.onNodeWithText("Castellano").performClick()
+        Espresso.pressBack()
+        compose.onNodeWithText("Textos: castellano").assertExists()
+        compose.onNode(hasText("Control") and hasClickAction()).assertExists()
+        compose.onNodeWithText("Voces").performScrollTo().performClick()
+        compose.onNodeWithText("Castellano").performClick()
+        Espresso.pressBack()
+        compose.onAllNodesWithText("Control").assertCountEquals(0)
+        compose.onNode(hasText("Hades") and hasClickAction()).assertExists()
+        capture("filtro-idioma")
+    }
+
+    @Test fun `el resumen de castellano`() {
+        fun summary(audio: String, text: String, subtitles: String) = spanishSummary(GameLanguages(1, audio, text, subtitles))
+        assertEquals("Completamente en castellano, con voces dobladas", summary("5", "5", "5"))
+        assertEquals("Textos y subtítulos en castellano, sin doblar", summary("0", "0,5", "5"))
+        assertEquals("Textos en castellano, sin doblar", summary("0", "5", ""))
+        assertEquals("No está en castellano, pero sí en español de Latinoamérica", summary("", "0,27", ""))
+        assertEquals("No está en castellano", summary("0", "0", "0"))
+    }
+
+    @Test fun `la descripcion traducida deja ver la original`() {
+        var shown by mutableStateOf(info.copy(description = "Defy the god of the dead"))
+        show { InfoSection(shown) }
+        compose.onNodeWithText("Se verá en castellano cuando se descargue el traductor.").assertExists()
+        shown = shown.copy(descriptionEs = "Desafía al dios de los muertos")
+        compose.onNodeWithText("Desafía al dios de los muertos").assertExists()
+        compose.onNodeWithText("Traducido por Google").assertExists()
+        compose.onNodeWithText("Ver original").performClick()
+        compose.onNodeWithText("Defy the god of the dead").assertExists()
+    }
+
     @Test fun `los tramos de duracion no se pisan`() {
         for (minutes in listOf(null, 0, 299, 300, 899, 900, 1800, 3599, 3600, 90_000)) {
             assertEquals("$minutes", 1, DurationRange.entries.count { minutes in it })
@@ -259,6 +305,15 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Subir Okami").performClick()
         assertEquals(queue[2].game.id to true, moved)
         capture("proximos")
+        fun first(title: String) = compose.onNodeWithText("1. $title").assertExists()
+        compose.onNodeWithText("Más largos").performClick()
+        first("The Witcher 3: Wild Hunt")
+        compose.onNodeWithContentDescription("Subir Okami").assertDoesNotExist()
+        capture("proximos-orden")
+        compose.onNodeWithText("Metacritic").performClick()
+        first("Okami")
+        compose.onNodeWithText("Mi orden").performClick()
+        first("Control")
     }
 
     @Test fun `la lista de deseos junta las tiendas y pone primero la mas barata`() {
@@ -451,7 +506,7 @@ class ScreensTest {
             Merge(3, hades.game.id, "Hades Deluxe Edition", "", "", hades.copies[1].id.toString(), "Solo cambia la edición o la versión"),
             Merge(2, hades.game.id, "Ya separado", "", "", "9999"),
         )
-        show { GameScreen(hades, info, emptyList(), merges, actions) {} }
+        show { GameScreen(hades, info, languages[4], emptyList(), merges, actions) {} }
         compose.onNodeWithText("Lo tienes en 3 bibliotecas").assertExists()
         capture("ficha")
         compose.onNodeWithText("Ver en Steam").performScrollTo()

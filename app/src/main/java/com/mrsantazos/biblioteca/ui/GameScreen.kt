@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -72,10 +73,13 @@ import coil3.compose.AsyncImage
 import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameInfo
+import com.mrsantazos.biblioteca.data.GameLanguages
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.info.CoverOption
+import com.mrsantazos.biblioteca.info.looksEnglish
 import com.mrsantazos.biblioteca.sync.readableMessage
 import java.io.IOException
 
@@ -107,6 +111,7 @@ private enum class GameDialog { RENAME, METACRITIC, MERGE, UNMERGE, COVER }
 fun GameScreen(
     item: GameWithCopies,
     info: GameInfo?,
+    languages: GameLanguages?,
     others: List<Game>,
     merges: List<Merge>,
     actions: GameActions,
@@ -207,6 +212,8 @@ fun GameScreen(
 
             val automatic = undoable.filter { it.automatic }
             if (automatic.isNotEmpty()) AutomaticMerges(item, automatic, actions::unmerge)
+
+            languages?.let { LanguageSection(it) }
 
             info?.let { InfoSection(it) }
 
@@ -447,7 +454,7 @@ internal fun InfoSection(info: GameInfo) {
     val browser = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Sobre el juego", style = MaterialTheme.typography.titleMedium)
-        if (info.description.isNotBlank()) ExpandableText(info.description)
+        if (info.description.isNotBlank()) Description(info)
         val screenshots = info.screenshots.lines().filter { it.isNotBlank() }
         if (screenshots.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,6 +483,77 @@ internal fun InfoSection(info: GameInfo) {
         TextButton(onClick = { browser.openUri(info.sourceUrl) }, contentPadding = PaddingValues(0.dp)) {
             Text("Ver en ${info.source}")
         }
+    }
+}
+
+@Composable
+private fun Description(info: GameInfo) {
+    var original by rememberSaveable { mutableStateOf(false) }
+    val translated = info.descriptionEs.isNotBlank()
+    Column {
+        ExpandableText(if (translated && !original) info.descriptionEs else info.description)
+        if (translated) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Caption("Traducido por Google", Modifier.weight(1f))
+                TextButton(onClick = { original = !original }) { Text(if (original) "Ver traducción" else "Ver original") }
+            }
+        } else if (looksEnglish(info.description)) {
+            Caption("Se verá en castellano cuando se descargue el traductor.")
+        }
+    }
+}
+
+@Composable
+private fun Caption(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = modifier,
+)
+
+/** Primero, qué hay en castellano; después, todos los idiomas. */
+@Composable
+internal fun LanguageSection(languages: GameLanguages) {
+    val kinds = listOf(
+        "Voces" to languages.audioLanguages,
+        "Textos" to languages.textLanguages,
+        "Subtítulos" to languages.subtitleLanguages,
+    )
+    if (kinds.all { it.second.isEmpty() }) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Idiomas", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val any = kinds.any { Language.SPANISH in it.second }
+            Icon(
+                if (any) Icons.Filled.Check else Icons.Filled.Clear,
+                null,
+                tint = if (any) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+            Text(spanishSummary(languages), style = MaterialTheme.typography.bodyLarge)
+        }
+        kinds.filter { it.second.isNotEmpty() }.forEach { (label, list) ->
+            Column {
+                Caption(label)
+                Text(list.joinToString(", ") { it.label })
+            }
+        }
+        Caption("Según Steam. En otras tiendas puede cambiar.")
+    }
+}
+
+internal fun spanishSummary(languages: GameLanguages): String {
+    val audio = Language.SPANISH in languages.audioLanguages
+    val text = Language.SPANISH in languages.textLanguages
+    val subtitles = Language.SPANISH in languages.subtitleLanguages
+    return when {
+        audio && text -> "Completamente en castellano, con voces dobladas"
+        audio -> "Voces en castellano, con los textos en otro idioma"
+        text && subtitles -> "Textos y subtítulos en castellano, sin doblar"
+        text -> "Textos en castellano, sin doblar"
+        subtitles -> "Solo los subtítulos en castellano"
+        listOf(languages.audioLanguages, languages.textLanguages, languages.subtitleLanguages)
+            .any { Language.LATIN_AMERICAN in it } -> "No está en castellano, pero sí en español de Latinoamérica"
+        else -> "No está en castellano"
     }
 }
 

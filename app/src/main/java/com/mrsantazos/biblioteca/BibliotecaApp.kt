@@ -18,7 +18,10 @@ import com.mrsantazos.biblioteca.info.CoverFiles
 import com.mrsantazos.biblioteca.info.DurationClient
 import com.mrsantazos.biblioteca.info.GameInfoClient
 import com.mrsantazos.biblioteca.info.GameLookup
+import com.mrsantazos.biblioteca.info.LanguageClient
 import com.mrsantazos.biblioteca.info.SourceHealth
+import com.mrsantazos.biblioteca.info.SpanishDetails
+import com.mrsantazos.biblioteca.info.Translator
 import com.mrsantazos.biblioteca.info.userAgentFor
 import com.mrsantazos.biblioteca.stores.AmazonClient
 import com.mrsantazos.biblioteca.stores.BattleNetClient
@@ -97,6 +100,9 @@ class AppContainer(private val context: Context) {
     }
     val durations = DurationClient(http, sourceHealth)
     val lookup = GameLookup(gameInfo::find, durations::find)
+    val languages = LanguageClient(http, sourceHealth)
+    val translator = Translator()
+    val spanishDetails by lazy { SpanishDetails(repository, languages::find, translator::toSpanish) }
     val instantGaming by lazy { InstantGamingClient(browserHttp) }
     val wishlist by lazy {
         WishlistSync(repository, { storeSync.session(Store.STEAM) }, { steam.wishlist(it) }, { instantGaming.refresh(it) })

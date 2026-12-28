@@ -56,6 +56,7 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private val notifications = NotificationManagerCompat.from(context)
 
     override suspend fun doWork(): Result {
+        container.spanishDetails.refresh()
         if (container.repository.nextWithoutInfo() == null) return Result.success()
         val foreground = try {
             setForeground(getForegroundInfo())
@@ -78,6 +79,7 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         // Con las notas y las fichas se reconocen más juegos repetidos.
         container.repository.mergeSameGames()
+        container.spanishDetails.refresh()
         return when (outcome) {
             InfoDownloader.Outcome.DONE -> Result.success()
             InfoDownloader.Outcome.MORE -> {

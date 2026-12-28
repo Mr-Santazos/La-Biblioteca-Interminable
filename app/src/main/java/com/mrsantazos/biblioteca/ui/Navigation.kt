@@ -34,6 +34,7 @@ import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.info.Duration
+import com.mrsantazos.biblioteca.info.looksEnglish
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.readableMessage
 import java.io.IOException
@@ -204,7 +205,13 @@ fun BibliotecaNavigation(container: AppContainer) {
                     onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
                 )
             }
-            item?.let { GameScreen(it, info, others, merges, actions, onBack = { nav.popBackStack() }) }
+            val languages by remember(id) { repository.languages.map { it[id] } }.collectAsStateWithLifecycle(null)
+            // Si aún no se ha traducido con las descargas, se hace al abrir la ficha.
+            LaunchedEffect(info) {
+                val current = info?.takeIf { it.descriptionEs.isBlank() && looksEnglish(it.description) } ?: return@LaunchedEffect
+                container.translator.toSpanish(current.description)?.let { repository.setSpanish(current, it) }
+            }
+            item?.let { GameScreen(it, info, languages, others, merges, actions, onBack = { nav.popBackStack() }) }
         }
         composable<CoverWebRoute> { entry ->
             val route = entry.toRoute<CoverWebRoute>()
@@ -313,6 +320,9 @@ private fun wishDetails(container: AppContainer, wished: WishedGame, attempt: In
     val saved by remember(owned?.id) {
         owned?.let { container.repository.info(it.id) } ?: flowOf(null)
     }.collectAsStateWithLifecycle(null)
+    val languages by remember(owned?.id) {
+        container.repository.languages.map { all -> owned?.let { all[it.id] } }
+    }.collectAsStateWithLifecycle(null)
     // Lo que la biblioteca aún no ha descargado se busca aquí.
     val search = owned?.infoCheckedAt == null
     val found by produceState(WishDetails(loading = search), wished.title, search, attempt) {
@@ -321,17 +331,31 @@ private fun wishDetails(container: AppContainer, wished: WishedGame, attempt: In
             return@produceState
         }
         value = WishDetails(loading = true)
+        var appId = wished.steamAppId
         value = try {
             val answer = container.lookup.info(wished.title, wished.steamAppId)
+            appId = appId ?: answer?.steamAppId
             WishDetails(answer?.info, answer?.metacritic, answer?.coverUrl)
         } catch (e: IOException) {
             WishDetails(error = readableMessage(e))
+        }
+        value.info?.takeIf { looksEnglish(it.description) }?.let { info ->
+            val spanish = container.translator.toSpanish(info.description).orEmpty()
+            value = value.copy(info = info.copy(descriptionEs = spanish))
+        }
+        appId?.let { id ->
+            try {
+                value = value.copy(languages = container.languages.find(listOf(id))[id])
+            } catch (e: IOException) {
+                // Es un extra: la ficha se enseña igual.
+            }
         }
         value = value.copy(duration = container.lookup.duration(wished.title))
     }
     if (owned == null) return found
     return found.copy(
         info = saved ?: found.info,
+        languages = languages ?: found.languages,
         metacritic = owned.metacritic ?: found.metacritic,
         duration = Duration(owned.durationMain, owned.durationExtra, owned.durationFull)
             .takeIf { it.main != null || it.extra != null || it.full != null } ?: found.duration,

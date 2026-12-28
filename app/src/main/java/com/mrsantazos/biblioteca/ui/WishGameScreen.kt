@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.GameInfo
+import com.mrsantazos.biblioteca.data.GameLanguages
 import com.mrsantazos.biblioteca.info.Duration
 
 /** Lo que se sabe de un juego deseado. Si ya está en la biblioteca, sale de ella; si no, se busca al abrirlo. */
@@ -38,6 +39,7 @@ data class WishDetails(
     val metacritic: Int? = null,
     val coverUrl: String? = null,
     val duration: Duration? = null,
+    val languages: GameLanguages? = null,
     val loading: Boolean = false,
     val error: String? = null,
 )
@@ -115,6 +117,7 @@ fun WishGameScreen(
                 )
             }
             details.duration?.let { DurationSection(it.main, it.extra, it.full) }
+            details.languages?.let { LanguageSection(it) }
             details.info?.let { InfoSection(it) }
             when {
                 details.loading -> {

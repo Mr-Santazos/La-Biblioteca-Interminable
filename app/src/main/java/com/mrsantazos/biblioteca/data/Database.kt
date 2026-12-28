@@ -108,6 +108,24 @@ interface LibraryDao {
 
     @Upsert suspend fun save(info: GameInfo)
 
+    @Query("SELECT * FROM game_info WHERE descriptionEs = '' AND description != ''")
+    suspend fun untranslated(): List<GameInfo>
+
+    /** Solo si la descripción sigue siendo la que se tradujo. */
+    @Query("UPDATE game_info SET descriptionEs = :spanish WHERE gameId = :id AND description = :original")
+    suspend fun setSpanish(id: Long, original: String, spanish: String)
+
+    @Query("SELECT * FROM game_languages")
+    fun observeLanguages(): Flow<List<GameLanguages>>
+
+    @Query("SELECT id AS gameId, steamAppId FROM games WHERE steamAppId IS NOT NULL AND id NOT IN (SELECT gameId FROM game_languages)")
+    suspend fun withoutLanguages(): List<GameOnSteam>
+
+    @Upsert suspend fun save(languages: GameLanguages)
+
+    @Query("DELETE FROM game_languages WHERE audio = '' AND text = '' AND subtitles = ''")
+    suspend fun retryMissingLanguages()
+
     /** No pisa una nota que el usuario haya escrito mientras se buscaba. */
     @Query(
         "UPDATE games SET metacritic = CASE WHEN metacriticCheckedAt IS NULL THEN :score ELSE metacritic END, " +
@@ -179,14 +197,15 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class],
-    version = 6,
+    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class],
+    version = 7,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {

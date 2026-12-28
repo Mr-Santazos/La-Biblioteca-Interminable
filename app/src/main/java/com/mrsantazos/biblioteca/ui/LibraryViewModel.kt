@@ -3,7 +3,9 @@ package com.mrsantazos.biblioteca.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mrsantazos.biblioteca.data.Game
+import com.mrsantazos.biblioteca.data.GameLanguages
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.TitleNormalizer
@@ -54,6 +56,9 @@ data class LibraryFilter(
     val stores: Set<Store> = emptySet(),
     val genres: Set<String> = emptySet(),
     val durations: Set<DurationRange> = emptySet(),
+    val audio: Set<Language> = emptySet(),
+    val text: Set<Language> = emptySet(),
+    val subtitles: Set<Language> = emptySet(),
     val hidden: Boolean = false,
     val sortBy: SortBy = SortBy.TITLE,
 ) {
@@ -64,9 +69,18 @@ data class LibraryFilter(
     }
 
     val isActive get() = query.isNotBlank() || onlyFavorites || onlyDuplicated || progress.isNotEmpty() || stores.isNotEmpty() ||
-        genres.isNotEmpty() || durations.isNotEmpty() || hidden
+        genres.isNotEmpty() || durations.isNotEmpty() || audio.isNotEmpty() || text.isNotEmpty() || subtitles.isNotEmpty() || hidden
 
-    fun apply(games: List<GameWithCopies>, genresOf: Map<Long, List<String>> = emptyMap()): List<GameWithCopies> {
+    private fun speaks(languages: GameLanguages?) =
+        (audio.isEmpty() || languages?.audioLanguages.orEmpty().any { it in audio }) &&
+            (text.isEmpty() || languages?.textLanguages.orEmpty().any { it in text }) &&
+            (subtitles.isEmpty() || languages?.subtitleLanguages.orEmpty().any { it in subtitles })
+
+    fun apply(
+        games: List<GameWithCopies>,
+        genresOf: Map<Long, List<String>> = emptyMap(),
+        languagesOf: Map<Long, GameLanguages> = emptyMap(),
+    ): List<GameWithCopies> {
         val words = TitleNormalizer.searchable(query).split(' ').filter { it.isNotEmpty() }
         val byTitle = compareBy<GameWithCopies> { TitleNormalizer.searchable(it.game.title) }
         val byMetacritic = compareByDescending<GameWithCopies> { it.game.metacritic ?: -1 }.then(byTitle)
@@ -79,6 +93,7 @@ data class LibraryFilter(
                 (!onlyDuplicated || item.isDuplicated) &&
                 (stores.isEmpty() || item.copies.any { it.store in stores }) &&
                 (genres.isEmpty() || genresOf[game.id].orEmpty().any { it in genres }) &&
+                speaks(languagesOf[game.id]) &&
                 (durations.isEmpty() || durations.any { game.durationMain in it }) &&
                 words.all { it in title } &&
                 (progress.isEmpty() || progressOf(game) in progress)
@@ -107,17 +122,22 @@ data class LibraryState(
     val hidden: Int = 0,
     val stores: List<Store> = emptyList(),
     val genres: List<String> = emptyList(),
+    val audio: List<Language> = emptyList(),
+    val text: List<Language> = emptyList(),
+    val subtitles: List<Language> = emptyList(),
 )
 
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     private val _filter = MutableStateFlow(LibraryFilter())
     val filter = _filter.asStateFlow()
 
-    val state: StateFlow<LibraryState> = combine(repository.games, repository.genres, _filter) { games, genres, filter ->
+    val state: StateFlow<LibraryState> = combine(
+        repository.games, repository.genres, repository.languages, _filter,
+    ) { games, genres, languages, filter ->
         val visible = games.filterNot { it.game.hidden }
         LibraryState(
             loading = false,
-            games = filter.apply(games, genres),
+            games = filter.apply(games, genres, languages),
             total = visible.size,
             duplicated = visible.count { it.isDuplicated },
             favorites = visible.count { it.game.favorite },
@@ -127,6 +147,9 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             hidden = games.size - visible.size,
             stores = visible.flatMap { item -> item.copies.map { it.store } }.distinct().sorted(),
             genres = visible.flatMap { genres[it.game.id].orEmpty() }.distinct().sortedBy(TitleNormalizer::searchable),
+            audio = languages.values.flatMap { it.audioLanguages }.distinct().sorted(),
+            text = languages.values.flatMap { it.textLanguages }.distinct().sorted(),
+            subtitles = languages.values.flatMap { it.subtitleLanguages }.distinct().sorted(),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
 

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.update.UpdateState
 
@@ -268,6 +269,9 @@ private fun Header(
         ChoiceChip("Duración", DurationRange.entries, filter.durations, { it.label }) { value ->
             onFilter { it.copy(durations = value) }
         }
+        LanguageChip("Voces", state.audio, filter.audio) { value -> onFilter { it.copy(audio = value) } }
+        LanguageChip("Textos", state.text, filter.text) { value -> onFilter { it.copy(text = value) } }
+        LanguageChip("Subtítulos", state.subtitles, filter.subtitles) { value -> onFilter { it.copy(subtitles = value) } }
         SortChip(filter.sortBy) { value -> onFilter { it.copy(sortBy = value) } }
         if (state.hidden > 0 || filter.hidden) {
             FilterChip(
@@ -279,9 +283,23 @@ private fun Header(
     }
 }
 
+@Composable
+private fun LanguageChip(name: String, options: List<Language>, selected: Set<Language>, onSelect: (Set<Language>) -> Unit) {
+    if (options.isEmpty()) return
+    ChoiceChip(name, options, selected, { it.label }, chipLabel = { "$name: ${it.label.lowercase()}" }, onSelect = onSelect)
+}
+
 /** Filtro desplegable con varias opciones a la vez. No se cierra al elegir, para poder seguir marcando. */
 @Composable
-private fun <T> ChoiceChip(name: String, options: List<T>, selected: Set<T>, label: (T) -> String, onSelect: (Set<T>) -> Unit) {
+private fun <T> ChoiceChip(
+    name: String,
+    options: List<T>,
+    selected: Set<T>,
+    label: (T) -> String,
+    /** Cómo se resume en el botón cuando solo hay una opción elegida. */
+    chipLabel: (T) -> String = label,
+    onSelect: (Set<T>) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         FilterChip(
@@ -291,7 +309,7 @@ private fun <T> ChoiceChip(name: String, options: List<T>, selected: Set<T>, lab
                 Text(
                     when (selected.size) {
                         0 -> name
-                        1 -> label(selected.first())
+                        1 -> chipLabel(selected.first())
                         else -> "$name (${selected.size})"
                     },
                 )

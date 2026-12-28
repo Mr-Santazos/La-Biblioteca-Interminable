@@ -17,8 +17,10 @@ android {
         minSdk = 28 // Mínimo que admite el cambio de clave de firma (ver signing/README.md).
         targetSdk = 36
         // La versión se cambia solo aquí. El código crece con ella: 1.2.3 es 10203.
-        versionName = "0.4.4"
+        versionName = "0.5.0"
         versionCode = versionName!!.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
+        // El traductor ocupa unos 15 MB por procesador: solo los de los móviles.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildFeatures {
@@ -30,6 +32,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Comprimido, para que cada actualización descargue menos.
+    packaging { jniLibs.useLegacyPackaging = true }
 
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
@@ -54,6 +59,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.okhttp)
     implementation(libs.coroutines.android)
+    implementation(libs.mlkit.translate)
 
     debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(platform(libs.compose.bom))

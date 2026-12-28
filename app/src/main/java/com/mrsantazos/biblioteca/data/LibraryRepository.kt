@@ -21,6 +21,19 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
     val genres: Flow<Map<Long, List<String>>> = dao.observeGenres().map { rows ->
         rows.associate { row -> row.gameId to row.genres.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
     }
+    val languages: Flow<Map<Long, GameLanguages>> = dao.observeLanguages().map { all -> all.associateBy { it.gameId } }
+
+    suspend fun withoutLanguages() = dao.withoutLanguages()
+
+    suspend fun saveLanguages(languages: GameLanguages) = db.withTransaction {
+        // El juego puede haberse unido con otro mientras se buscaba.
+        if (dao.game(languages.gameId) != null) dao.save(languages)
+    }
+
+    suspend fun untranslated() = dao.untranslated()
+
+    suspend fun setSpanish(info: GameInfo, spanish: String) = dao.setSpanish(info.gameId, info.description, spanish)
+
     val infoCount = dao.observeInfoCount()
 
     fun game(id: Long) = dao.observeGame(id)
@@ -317,6 +330,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.retryMissingInfo()
         dao.recheckCovers()
         dao.retryMissingDurations()
+        dao.retryMissingLanguages()
     }
 
     /** Hasta la 0.2.10 Wikipedia rechazaba a la aplicación: se repite lo que pudo quedarse sin encontrar. */

@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
@@ -97,7 +98,34 @@ data class GameInfo(
     val screenshots: String = "",
     val source: String,
     val sourceUrl: String,
+    /** La descripción traducida, si la original no está en castellano. */
+    @ColumnInfo(defaultValue = "") val descriptionEs: String = "",
 )
+
+/** Los idiomas de un juego según Steam, con sus números separados por comas (ver [Language]). Vacíos si no se sabe. */
+@Entity(
+    tableName = "game_languages",
+    foreignKeys = [
+        ForeignKey(
+            entity = Game::class,
+            parentColumns = ["id"],
+            childColumns = ["gameId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class GameLanguages(
+    @PrimaryKey val gameId: Long,
+    val audio: String = "",
+    val text: String = "",
+    val subtitles: String = "",
+) {
+    @get:Ignore val audioLanguages get() = Language.parse(audio)
+    @get:Ignore val textLanguages get() = Language.parse(text)
+    @get:Ignore val subtitleLanguages get() = Language.parse(subtitles)
+}
+
+data class GameOnSteam(val gameId: Long, val steamAppId: Long)
 
 /** @property genres separados por comas, como en [GameInfo]. */
 data class GameGenres(val gameId: Long, val genres: String)
