@@ -11,11 +11,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.mrsantazos.biblioteca.data.Account
 import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.Game
+import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.TitleNormalizer
@@ -27,6 +29,8 @@ import com.mrsantazos.biblioteca.ui.GameScreen
 import com.mrsantazos.biblioteca.ui.LibraryFilter
 import com.mrsantazos.biblioteca.ui.LibraryScreen
 import com.mrsantazos.biblioteca.ui.LibraryState
+import com.mrsantazos.biblioteca.update.Update
+import com.mrsantazos.biblioteca.update.UpdateState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -80,6 +84,18 @@ class ScreensTest {
         game("The Witcher 3: Wild Hunt", Store.STEAM to "", Store.GOG to "", metacritic = 92, played = true),
     )
 
+    private val info = GameInfo(
+        gameId = 4,
+        description = "Desafía al dios de los muertos y escapa del Inframundo en este juego de acción.",
+        genres = "Acción, Indie, Rol",
+        developers = "Supergiant Games",
+        publishers = "Supergiant Games",
+        releaseDate = "17 SEP 2020",
+        screenshots = "https://img/1.jpg\nhttps://img/2.jpg",
+        source = "Steam",
+        sourceUrl = "https://store.steampowered.com/app/1145360",
+    )
+
     private fun state(filter: LibraryFilter) = LibraryState(
         loading = false,
         games = filter.apply(games),
@@ -95,9 +111,9 @@ class ScreensTest {
     private fun capture(name: String) =
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
 
-    private fun showLibrary(dark: Boolean) {
+    private fun showLibrary(dark: Boolean, update: UpdateState = UpdateState.None, onUpdate: () -> Unit = {}) {
         var filter by mutableStateOf(LibraryFilter())
-        show(dark) { LibraryScreen(state(filter), filter, false, { filter = it(filter) }, {}, {}, {}) }
+        show(dark) { LibraryScreen(state(filter), filter, false, update, onUpdate, { filter = it(filter) }, {}, {}, {}) }
     }
 
     @Test fun `la biblioteca busca y filtra repetidos`() {
@@ -117,8 +133,24 @@ class ScreensTest {
         capture("biblioteca-claro")
     }
 
+    @Test fun `el boton de actualizar solo sale si hay version nueva`() {
+        var pressed = false
+        var update by mutableStateOf<UpdateState>(UpdateState.None)
+        var filter by mutableStateOf(LibraryFilter())
+        show { LibraryScreen(state(filter), filter, false, update, { pressed = true }, { filter = it(filter) }, {}, {}, {}) }
+        compose.onAllNodesWithText("Actualizar").assertCountEquals(0)
+        val release = Update("0.3.0", "Más tiendas y mejoras.", "", "")
+        update = UpdateState.Available(release)
+        compose.onNodeWithText("Actualizar").performClick()
+        assertEquals(true, pressed)
+        capture("actualizar")
+        update = UpdateState.Downloading(release, 0.4f)
+        compose.onNodeWithText("Descargando…").assertExists()
+        compose.onAllNodesWithText("Actualizar").assertCountEquals(0)
+    }
+
     @Test fun `biblioteca vacia`() {
-        show { LibraryScreen(LibraryState(loading = false), LibraryFilter(), false, {}, {}, {}, {}) }
+        show { LibraryScreen(LibraryState(loading = false), LibraryFilter(), false, UpdateState.None, {}, {}, {}, {}, {}) }
         compose.onNodeWithText("Enlazar una tienda").assertExists()
         capture("vacia")
     }
@@ -138,9 +170,12 @@ class ScreensTest {
             override fun deleteCopy(copy: Copy) = Unit
             override fun deleteGame() = Unit
         }
-        show { GameScreen(games.first { it.game.title == "Hades" }, emptyList(), actions) {} }
+        show { GameScreen(games.first { it.game.title == "Hades" }, info, emptyList(), actions) {} }
         compose.onNodeWithText("Lo tienes en 3 bibliotecas").assertExists()
         capture("ficha")
+        compose.onNodeWithText("Ver en Steam").performScrollTo()
+        capture("ficha-info")
+        compose.onNodeWithText("Tu partida").performScrollTo()
         compose.onNodeWithContentDescription("3 estrellas").performClick()
         assertEquals(3, rated)
         compose.onNodeWithContentDescription("5 estrellas").performClick()

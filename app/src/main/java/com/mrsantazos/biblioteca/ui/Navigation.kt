@@ -17,7 +17,6 @@ import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
-import com.mrsantazos.biblioteca.stores.Credentials
 import com.mrsantazos.biblioteca.sync.readableMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -47,10 +46,13 @@ fun BibliotecaNavigation(container: AppContainer) {
         composable<LibraryRoute> {
             val state by library.state.collectAsStateWithLifecycle()
             val filter by library.filter.collectAsStateWithLifecycle()
+            val update by container.updater.state.collectAsStateWithLifecycle()
             LibraryScreen(
                 state = state,
                 filter = filter,
                 syncing = syncing,
+                update = update,
+                onUpdate = container.updater::install,
                 onFilter = library::setFilter,
                 onOpenGame = { nav.navigate(GameRoute(it)) },
                 onAdd = { nav.navigate(AddRoute) },
@@ -60,6 +62,7 @@ fun BibliotecaNavigation(container: AppContainer) {
         composable<GameRoute> { entry ->
             val id = entry.toRoute<GameRoute>().id
             val item by remember(id) { repository.game(id) }.collectAsStateWithLifecycle(null)
+            val info by remember(id) { repository.info(id) }.collectAsStateWithLifecycle(null)
             val others by remember(id) {
                 repository.games.map { all -> all.map(GameWithCopies::game).filter { it.id != id } }
             }.collectAsStateWithLifecycle(emptyList())
@@ -68,14 +71,14 @@ fun BibliotecaNavigation(container: AppContainer) {
                     nav.navigate(GameRoute(other)) { popUpTo(LibraryRoute) }
                 }
             }
-            item?.let { GameScreen(it, others, actions, onBack = { nav.popBackStack() }) }
+            item?.let { GameScreen(it, info, others, actions, onBack = { nav.popBackStack() }) }
         }
         composable<AddRoute> {
             AddGameScreen(
                 onAdd = { titles, store, platform ->
                     writes.launch {
                         val ids = titles.map { repository.addManual(it, store, platform) }
-                        container.scheduler.fetchMetacritic()
+                        container.scheduler.fetchInfo()
                         nav.popBackStack(LibraryRoute, false)
                         ids.singleOrNull()?.let { nav.navigate(GameRoute(it)) }
                     }
@@ -85,22 +88,22 @@ fun BibliotecaNavigation(container: AppContainer) {
         }
         composable<AccountsRoute> {
             val accounts by repository.accounts.collectAsStateWithLifecycle(emptyList())
-            val pending by repository.pendingMetacritic.collectAsStateWithLifecycle(0)
+            val pending by repository.pendingInfo.collectAsStateWithLifecycle(0)
             val counts by remember {
                 repository.games.map { all -> all.flatMap { it.copies }.groupingBy(Copy::store).eachCount() }
             }.collectAsStateWithLifecycle(emptyMap())
             AccountsScreen(
                 accounts = accounts,
                 gameCounts = counts,
-                pendingMetacritic = pending,
+                pendingInfo = pending,
                 syncing = syncing,
                 onLogin = { nav.navigate(LoginRoute(it.name)) },
                 onUnlink = { store -> writes.launch { container.storeSync.unlink(store) } },
                 onSync = container.scheduler::syncNow,
-                onRetryMetacritic = {
+                onRetryInfo = {
                     writes.launch {
-                        repository.retryMissingMetacritic()
-                        container.scheduler.fetchMetacritic()
+                        repository.retryMissingInfo()
+                        container.scheduler.fetchInfo()
                     }
                 },
                 onBack = { nav.popBackStack() },
@@ -110,11 +113,12 @@ fun BibliotecaNavigation(container: AppContainer) {
             val store = Store.valueOf(entry.toRoute<LoginRoute>().store)
             val scope = rememberCoroutineScope()
             var state by remember { mutableStateOf(LoginState()) }
-            fun link(login: suspend () -> Credentials) {
+            val webLogin = remember { container.storeSync.client(store).webLogin() }
+            fun link(login: suspend () -> Unit) {
                 state = LoginState(working = true)
                 scope.launch {
                     state = try {
-                        container.storeSync.link(store, login())
+                        login()
                         container.scheduler.syncNow()
                         nav.popBackStack()
                         LoginState(working = true)
@@ -126,8 +130,12 @@ fun BibliotecaNavigation(container: AppContainer) {
             LoginScreen(
                 store = store,
                 state = state,
-                onCode = { code -> link { container.storeSync.client(store).login(code) } },
-                onSteamKey = { id, key -> link { container.steam.loginWithKey(id, key) } },
+                webLogin = webLogin,
+                cookies = container.cookies,
+                onCode = { code -> link { container.storeSync.login(store, code) } },
+                onSteamKey = { id, key ->
+                    link { container.storeSync.link(store, container.steam.loginWithKey(id, key)) }
+                },
                 onBack = { nav.popBackStack() },
             )
         }

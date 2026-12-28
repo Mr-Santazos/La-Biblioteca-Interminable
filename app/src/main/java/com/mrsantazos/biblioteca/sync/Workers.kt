@@ -11,7 +11,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import com.mrsantazos.biblioteca.BibliotecaApp
+import com.mrsantazos.biblioteca.data.coverCandidates
 import com.mrsantazos.biblioteca.stores.HttpStatusException
 import com.mrsantazos.biblioteca.stores.StoreException
 import kotlinx.coroutines.delay
@@ -23,37 +27,46 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         (applicationContext as BibliotecaApp).container.storeSync.syncAll()
-        WorkScheduler(applicationContext).fetchMetacritic()
+        WorkScheduler(applicationContext).fetchInfo()
         return Result.success()
     }
 }
 
-/** Busca las notas que faltan, despacio: Steam corta a partir de unas 200 consultas cada 5 minutos. */
-class MetacriticWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+/**
+ * Descarga carátulas y fichas, despacio: Steam corta a partir de unas 200 consultas cada 5 minutos.
+ */
+class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as BibliotecaApp).container
         // Android detiene los trabajos a los 10 minutos; se para antes y se continúa luego.
         val deadline = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(8)
         while (System.currentTimeMillis() < deadline) {
-            val game = container.repository.nextWithoutMetacritic() ?: return Result.success()
+            val game = container.repository.nextWithoutInfo() ?: return Result.success()
             try {
-                val found = container.metacritic.lookup(game.title, game.steamAppId)
-                container.repository.setFoundMetacritic(game.id, found.score, found.steamAppId)
-                delay(if (game.steamAppId == null) 3_200 else 1_600)
+                val found = container.gameInfo.find(game.title, game.steamAppId)
+                container.repository.setFoundInfo(game.id, found)
+                downloadCover(game.id)
             } catch (e: HttpStatusException) {
+                if (e.code == 429 || e.code == 403 || e.code >= 500) return Result.retry()
                 // Un error propio de este juego no debe bloquear a los demás.
-                if (e.code != 429 && e.code != 403 && e.code < 500) {
-                    container.repository.setFoundMetacritic(game.id, null, null)
-                } else {
-                    return Result.retry()
-                }
+                container.repository.setFoundInfo(game.id, null)
             } catch (e: StoreException) {
-                container.repository.setFoundMetacritic(game.id, null, null)
+                container.repository.setFoundInfo(game.id, null)
             } catch (e: IOException) {
                 return Result.retry()
             }
+            delay(if (game.steamAppId == null) 3_200 else 1_600)
         }
         return Result.retry()
+    }
+
+    /** Deja la carátula guardada en el móvil para que se vea también sin conexión. */
+    private suspend fun downloadCover(gameId: Long) {
+        val game = (applicationContext as BibliotecaApp).container.repository.currentGame(gameId) ?: return
+        val loader = SingletonImageLoader.get(applicationContext)
+        for (url in coverCandidates(game)) {
+            if (loader.execute(ImageRequest.Builder(applicationContext).data(url).build()) is SuccessResult) return
+        }
     }
 }
 
@@ -78,12 +91,12 @@ class WorkScheduler(context: Context) {
         work.enqueueUniqueWork(SYNC_NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
-    fun fetchMetacritic() {
-        val request = OneTimeWorkRequestBuilder<MetacriticWorker>()
+    fun fetchInfo() {
+        val request = OneTimeWorkRequestBuilder<InfoWorker>()
             .setConstraints(online)
             .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
             .build()
-        work.enqueueUniqueWork("metacritic", ExistingWorkPolicy.KEEP, request)
+        work.enqueueUniqueWork("game-info", ExistingWorkPolicy.KEEP, request)
     }
 
     private companion object {

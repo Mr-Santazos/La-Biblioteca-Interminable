@@ -13,7 +13,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as BibliotecaApp).container
         container.scheduler.scheduleDailySync()
-        container.scheduler.fetchMetacritic()
+        container.scheduler.fetchInfo()
+        container.updater.check()
         setContent { BibliotecaTheme { BibliotecaNavigation(container) } }
     }
 }

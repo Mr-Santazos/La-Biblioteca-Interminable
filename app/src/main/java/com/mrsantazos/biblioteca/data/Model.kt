@@ -12,15 +12,17 @@ enum class Store(val label: String, val linkable: Boolean = false) {
     STEAM("Steam", linkable = true),
     EPIC("Epic", linkable = true),
     GOG("GOG", linkable = true),
+    UBISOFT("Ubisoft", linkable = true),
+    EA("EA", linkable = true),
+    AMAZON("Amazon", linkable = true),
+    BATTLENET("Battle.net", linkable = true),
+    XBOX("Xbox", linkable = true),
+    PLAYSTATION("PlayStation", linkable = true),
+    NINTENDO("Nintendo", linkable = true),
+    HUMBLE("Humble", linkable = true),
+    ITCH("itch.io", linkable = true),
     PHYSICAL("Físico"),
-    AMAZON("Amazon"),
-    XBOX("Xbox"),
-    PLAYSTATION("PlayStation"),
-    NINTENDO("Nintendo"),
-    EA("EA"),
-    UBISOFT("Ubisoft"),
-    BATTLENET("Battle.net"),
-    ITCH("itch.io"),
+    ROCKSTAR("Rockstar"),
     OTHER("Otra"),
 }
 
@@ -37,13 +39,47 @@ data class Game(
     /** De 1 a 5 estrellas; 0 es sin valorar. */
     val rating: Int = 0,
     val metacritic: Int? = null,
-    /** Cuándo se buscó la nota. Nulo significa pendiente de buscar. */
+    /** Cuándo se fijó la nota, buscándola o a mano. Con valor, una búsqueda no la cambia. */
     val metacriticCheckedAt: Long? = null,
+    /** Cuándo se buscó la ficha. Nulo significa pendiente de buscar. */
+    val infoCheckedAt: Long? = null,
     val notes: String = "",
     val hidden: Boolean = false,
 ) {
     val hasUserData get() = played || completed || rating > 0 || notes.isNotBlank()
 }
+
+/** Dónde buscar la carátula, de mejor a peor. */
+fun coverCandidates(game: Game): List<String> = buildList {
+    val steam = game.steamAppId?.let { "https://cdn.cloudflare.steamstatic.com/steam/apps/$it" }
+    game.coverUrl?.let { add(it) }
+    steam?.let { add("$it/library_600x900.jpg"); add("$it/header.jpg") }
+}
+
+/** Información del juego traída de internet. */
+@Entity(
+    tableName = "game_info",
+    foreignKeys = [
+        ForeignKey(
+            entity = Game::class,
+            parentColumns = ["id"],
+            childColumns = ["gameId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class GameInfo(
+    @PrimaryKey val gameId: Long,
+    val description: String = "",
+    val genres: String = "",
+    val developers: String = "",
+    val publishers: String = "",
+    val releaseDate: String = "",
+    /** Direcciones de las capturas, una por línea. */
+    val screenshots: String = "",
+    val source: String,
+    val sourceUrl: String,
+)
 
 /** Una copia de un juego en una biblioteca concreta. */
 @Entity(

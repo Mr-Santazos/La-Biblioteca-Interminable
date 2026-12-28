@@ -39,12 +39,12 @@ import com.mrsantazos.biblioteca.data.Store
 fun AccountsScreen(
     accounts: List<Account>,
     gameCounts: Map<Store, Int>,
-    pendingMetacritic: Int,
+    pendingInfo: Int,
     syncing: Boolean,
     onLogin: (Store) -> Unit,
     onUnlink: (Store) -> Unit,
     onSync: () -> Unit,
-    onRetryMetacritic: () -> Unit,
+    onRetryInfo: () -> Unit,
     onBack: () -> Unit,
 ) {
     var unlinking by rememberSaveable { mutableStateOf<Store?>(null) }
@@ -78,20 +78,20 @@ fun AccountsScreen(
                 }
             }
             Text(
-                "Amazon, Xbox, PlayStation, Nintendo, EA, Ubisoft y Battle.net no se pueden enlazar todavía. " +
-                    "Desde «Añadir juego» puedes pegar la lista de títulos de cada una.",
+                "Xbox solo informa de los juegos que has abierto alguna vez, y PlayStation y Nintendo, de los " +
+                    "digitales. Lo que falte, o lo de otras tiendas, se añade a mano desde «Añadir juego».",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text("Notas de Metacritic", style = MaterialTheme.typography.titleMedium)
-            if (pendingMetacritic > 0) {
+            Text("Carátulas e información", style = MaterialTheme.typography.titleMedium)
+            if (pendingInfo > 0) {
                 Text(
-                    "Quedan $pendingMetacritic juegos por consultar. Se buscan poco a poco en segundo plano.",
+                    "Quedan $pendingInfo juegos por consultar. Se descargan poco a poco en segundo plano.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            OutlinedButton(onClick = onRetryMetacritic, modifier = Modifier.fillMaxWidth()) {
-                Text("Buscar las notas que faltan")
+            OutlinedButton(onClick = onRetryInfo, modifier = Modifier.fillMaxWidth()) {
+                Text("Buscar la información que falta")
             }
         }
     }

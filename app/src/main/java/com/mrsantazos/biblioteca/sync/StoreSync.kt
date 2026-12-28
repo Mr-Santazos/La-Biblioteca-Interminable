@@ -6,6 +6,7 @@ import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.stores.CredentialStore
 import com.mrsantazos.biblioteca.stores.Credentials
 import com.mrsantazos.biblioteca.stores.LoginRequiredException
+import com.mrsantazos.biblioteca.stores.SessionCookies
 import com.mrsantazos.biblioteca.stores.StoreClient
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,12 +18,24 @@ import java.net.UnknownHostException
 class StoreSync(
     private val repository: LibraryRepository,
     private val credentials: CredentialStore,
+    private val cookies: SessionCookies,
     clients: List<StoreClient>,
 ) {
     private val clients = clients.associateBy { it.store }
     private val mutex = Mutex()
 
     fun client(store: Store): StoreClient = clients.getValue(store)
+
+    /** Entra con lo que haya devuelto la tienda. Si no vale, deja la web lista para volver a intentarlo. */
+    suspend fun login(store: Store, code: String) {
+        val session = try {
+            client(store).login(code)
+        } catch (e: LoginRequiredException) {
+            cookies.clear(client(store).cookieUrls)
+            throw e
+        }
+        link(store, session)
+    }
 
     suspend fun link(store: Store, session: Credentials) {
         // Si se entra con otra cuenta, los juegos de la anterior no deben mezclarse.
@@ -35,6 +48,7 @@ class StoreSync(
 
     suspend fun unlink(store: Store) = mutex.withLock {
         credentials.delete(store)
+        cookies.clear(client(store).cookieUrls)
         repository.unlink(store)
     }
 

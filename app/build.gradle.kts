@@ -14,24 +14,17 @@ android {
 
     defaultConfig {
         applicationId = "com.mrsantazos.biblioteca"
-        minSdk = 26
+        minSdk = 28 // Mínimo que admite el cambio de clave de firma (ver signing/README.md).
         targetSdk = 36
-        // En CI, cada compilación recibe un número mayor para poder actualizar encima.
-        versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toInt()?.plus(1) ?: 1
-        versionName = "0.1.0"
+        // La versión se cambia solo aquí. El código crece con ella: 1.2.3 es 10203.
+        versionName = "0.2.0"
+        versionCode = versionName!!.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
     }
 
-    signingConfigs {
-        // Clave de desarrollo compartida: permite instalar una versión nueva sin desinstalar la anterior.
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
+    buildFeatures {
+        compose = true
+        buildConfig = true
     }
-
-    buildFeatures { compose = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -3,6 +3,7 @@ package com.mrsantazos.biblioteca
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,10 @@ class AppFlowTest {
         compose.waitUntilAtLeastOneExists(hasText("1 juego, 1 completado"), 10_000)
 
         compose.onNodeWithText("Cuentas").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Buscar las notas que faltan"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("Buscar la información que falta"), 10_000)
+
+        // Abrir la web de una tienda crea todas las conexiones y el navegador integrado.
+        compose.onAllNodesWithText("Enlazar")[3].performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Enlazar Ubisoft"), 10_000)
     }
 }

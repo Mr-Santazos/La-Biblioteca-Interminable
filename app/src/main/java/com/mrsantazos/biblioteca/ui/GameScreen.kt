@@ -1,5 +1,6 @@
 package com.mrsantazos.biblioteca.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,11 +9,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,10 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.Game
+import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 
@@ -71,7 +79,13 @@ private enum class GameDialog { RENAME, METACRITIC, MERGE }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GameScreen(item: GameWithCopies, others: List<Game>, actions: GameActions, onBack: () -> Unit) {
+fun GameScreen(
+    item: GameWithCopies,
+    info: GameInfo?,
+    others: List<Game>,
+    actions: GameActions,
+    onBack: () -> Unit,
+) {
     val game = item.game
     var dialog by rememberSaveable { mutableStateOf<GameDialog?>(null) }
     Scaffold(
@@ -116,6 +130,9 @@ fun GameScreen(item: GameWithCopies, others: List<Game>, actions: GameActions, o
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    info?.releaseDate?.ifBlank { null }?.let {
+                        Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     MetacriticRow(game) { dialog = GameDialog.METACRITIC }
                 }
             }
@@ -144,6 +161,8 @@ fun GameScreen(item: GameWithCopies, others: List<Game>, actions: GameActions, o
                     CopyRow(copy, canSplit = item.copies.size > 1, actions)
                 }
             }
+
+            info?.let { InfoSection(it) }
 
             Notes(game, actions::setNotes)
         }
@@ -174,12 +193,60 @@ private fun MetacriticRow(game: Game, onEdit: () -> Unit) {
             Text(
                 when {
                     game.metacritic != null -> "Metacritic"
-                    game.metacriticCheckedAt == null -> "Buscando nota…"
+                    game.infoCheckedAt == null && game.metacriticCheckedAt == null -> "Buscando nota…"
                     else -> "Poner nota de Metacritic"
                 },
             )
         }
     }
+}
+
+@Composable
+private fun InfoSection(info: GameInfo) {
+    val browser = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Sobre el juego", style = MaterialTheme.typography.titleMedium)
+        if (info.description.isNotBlank()) ExpandableText(info.description)
+        val screenshots = info.screenshots.lines().filter { it.isNotBlank() }
+        if (screenshots.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(screenshots) { url ->
+                    AsyncImage(
+                        model = url,
+                        contentDescription = "Captura del juego",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .height(150.dp)
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                }
+            }
+        }
+        listOf("Género" to info.genres, "Desarrollador" to info.developers, "Editor" to info.publishers)
+            .filter { it.second.isNotBlank() }
+            .forEach { (label, value) ->
+                Column {
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value)
+                }
+            }
+        TextButton(onClick = { browser.openUri(info.sourceUrl) }, contentPadding = PaddingValues(0.dp)) {
+            Text("Ver en ${info.source}")
+        }
+    }
+}
+
+@Composable
+private fun ExpandableText(text: String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Text(
+        text,
+        maxLines = if (expanded) Int.MAX_VALUE else 6,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clickable(onClickLabel = if (expanded) "Ver menos" else "Ver más") { expanded = !expanded },
+    )
 }
 
 @Composable

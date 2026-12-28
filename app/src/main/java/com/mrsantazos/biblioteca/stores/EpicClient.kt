@@ -33,13 +33,19 @@ class EpicClient(
 ) : StoreClient {
     override val store = Store.EPIC
 
+    override val cookieUrls = listOf("https://www.epicgames.com", "https://epicgames.com")
+
+    override fun webLogin() = WebLogin(LOGIN_URL, "document.body.innerText") { url, _ ->
+        url.startsWith("https://www.epicgames.com/id/api/redirect")
+    }
+
     override suspend fun login(code: String): Credentials {
         val clean = codeFrom(code) ?: throw StoreException("Ese texto no contiene un código de Epic")
         return token("authorization_code", "code", clean)
     }
 
     override suspend fun refresh(credentials: Credentials): Credentials =
-        if (credentials.expiresAt > System.currentTimeMillis() + EXPIRY_MARGIN_MS) {
+        if (credentials.isFresh()) {
             credentials
         } else {
             token("refresh_token", "refresh_token", credentials.refreshToken)
@@ -182,7 +188,6 @@ class EpicClient(
         private const val PARALLEL_REQUESTS = 6
         private val COVER_TYPES = listOf("DieselGameBoxTall", "OfferImageTall", "DieselGameBox", "Thumbnail")
 
-        const val CODE_PATH = "/id/api/redirect"
         const val LOGIN_URL = "https://www.epicgames.com/id/login?redirectUrl=" +
             "https%3A%2F%2Fwww.epicgames.com%2Fid%2Fapi%2Fredirect%3FclientId%3D$CLIENT_ID%26responseType%3Dcode"
 

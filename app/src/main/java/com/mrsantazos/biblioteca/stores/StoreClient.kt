@@ -5,9 +5,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
 /** Sesión de una tienda. Se guarda cifrada en [CredentialStore]. */
@@ -18,8 +24,10 @@ data class Credentials(
     val accessToken: String = "",
     val refreshToken: String = "",
     val expiresAt: Long = 0,
-    /** Clave de la Web API de Steam: alternativa al inicio de sesión que no caduca. */
+    /** Clave que da la propia tienda (Steam, itch.io): alternativa al inicio de sesión que no caduca. */
     val apiKey: String = "",
+    /** Identificador de sesión adicional que piden algunas tiendas. */
+    val sessionId: String = "",
 )
 
 data class ExternalGame(
@@ -45,8 +53,26 @@ class HttpStatusException(val code: Int, host: String) : IOException("$host resp
 /** La tienda ha contestado algo que no se entiende o que impide sincronizar. */
 class StoreException(message: String) : IOException(message)
 
+/**
+ * Cómo reconocer que se ha iniciado sesión en la web de una tienda.
+ *
+ * Al cumplirse [isDone], el código que recibe [StoreClient.login] es el resultado de [script] o, si no
+ * hay, la propia dirección.
+ */
+class WebLogin(
+    val url: String,
+    val script: String? = null,
+    val isDone: (url: String, cookies: SessionCookies) -> Boolean,
+)
+
 interface StoreClient {
     val store: Store
+
+    /** Página en la que se inicia sesión, o nulo si solo se entra con una clave. */
+    fun webLogin(): WebLogin?
+
+    /** Páginas cuyas cookies hay que borrar para poder entrar con otra cuenta. */
+    val cookieUrls: List<String> get() = emptyList()
 
     /** Cambia lo que devuelve la página de inicio de sesión por una sesión. */
     suspend fun login(code: String): Credentials
@@ -85,3 +111,15 @@ internal inline fun <reified T> decode(text: String, host: String): T = try {
 }
 
 internal const val EXPIRY_MARGIN_MS = 5 * 60 * 1000L
+
+/** Para las tiendas que no dicen qué cuenta ha entrado. */
+internal const val UNKNOWN_ACCOUNT = "web"
+
+internal fun Credentials.isFresh() = expiresAt > System.currentTimeMillis() + EXPIRY_MARGIN_MS
+
+// Acceso tolerante a respuestas no documentadas: lo que falta da nulo en vez de un fallo.
+internal operator fun JsonElement?.get(key: String): JsonElement? = (this as? JsonObject)?.get(key)
+internal val JsonElement?.items: List<JsonElement> get() = (this as? JsonArray).orEmpty()
+internal val JsonElement?.text: String get() = (this as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+internal fun jsonBody(content: JsonElement) = content.toString().toRequestBody("application/json".toMediaType())

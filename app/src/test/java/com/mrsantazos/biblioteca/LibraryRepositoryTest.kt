@@ -3,9 +3,11 @@ package com.mrsantazos.biblioteca
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.mrsantazos.biblioteca.data.BibliotecaDatabase
+import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.stores.ExternalGame
 import com.mrsantazos.biblioteca.stores.StoreLibrary
 import kotlinx.coroutines.flow.first
@@ -26,6 +28,13 @@ class LibraryRepositoryTest {
         BibliotecaDatabase::class.java,
     ).build()
     private val repository = LibraryRepository(db)
+
+    private val found = FoundInfo(
+        steamAppId = 620,
+        metacritic = 95,
+        coverUrl = "https://img/p.jpg",
+        info = GameInfo(0, genres = "Puzles", source = "Steam", sourceUrl = "https://x"),
+    )
 
     @After fun close() = db.close()
 
@@ -113,9 +122,21 @@ class LibraryRepositoryTest {
     @Test fun `la nota escrita a mano no se pisa`() = runBlocking {
         val id = repository.addManual("Okami", Store.PHYSICAL, "PS2")
         repository.setMetacritic(id, 93)
-        repository.setFoundMetacritic(id, 50, 1)
+        repository.setFoundInfo(id, found)
         assertEquals(93, all().single().game.metacritic)
-        assertNull(repository.nextWithoutMetacritic())
+        assertNull(repository.nextWithoutInfo())
+    }
+
+    @Test fun `guarda la ficha y solo reintenta las incompletas`() = runBlocking {
+        val complete = repository.addManual("Portal 2", Store.PHYSICAL, "PS3")
+        val missing = repository.addManual("Juego raro", Store.PHYSICAL, "PS2")
+        repository.setFoundInfo(complete, found)
+        repository.setFoundInfo(missing, null)
+        assertEquals("Puzles", repository.info(complete).first()?.genres)
+        assertEquals("https://img/p.jpg", repository.currentGame(complete)?.coverUrl)
+        assertNull(repository.nextWithoutInfo())
+        repository.retryMissingInfo()
+        assertEquals(missing, repository.nextWithoutInfo()?.id)
     }
 
     @Test fun `quitar la ultima copia manual borra el juego`() = runBlocking {

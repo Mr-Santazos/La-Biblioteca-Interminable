@@ -4,7 +4,6 @@ import com.mrsantazos.biblioteca.stores.Credentials
 import com.mrsantazos.biblioteca.stores.EpicClient
 import com.mrsantazos.biblioteca.stores.GogClient
 import com.mrsantazos.biblioteca.stores.LoginRequiredException
-import com.mrsantazos.biblioteca.stores.MetacriticClient
 import com.mrsantazos.biblioteca.stores.SteamClient
 import com.mrsantazos.biblioteca.stores.StoreException
 import kotlinx.coroutines.runBlocking
@@ -43,11 +42,13 @@ class StoreClientsTest {
 
     private fun ok(body: String) = MockResponse(body = body)
 
-    @Test fun `steam entra con el token de su web y lee la biblioteca`() = runBlocking {
+    @Test fun `steam renueva la sesion de su web y lee la biblioteca`() = runBlocking {
         val claims = Base64.getUrlEncoder().withoutPadding()
             .encodeToString("""{"sub":"76561190000000000","exp":4102444800}""".toByteArray())
         answer = { request ->
             when (request.url.encodedPath) {
+                "/pointssummary/ajaxgetasyncconfig" -> ok("""{"success":1,"data":[]}""")
+                "/jwt/refresh" -> ok("""{"success":1,"data":{"webapi_token":"h.$claims.s"}}""")
                 "/ISteamUser/GetPlayerSummaries/v2/" -> ok("""{"response":{"players":[{"personaname":"Dani"}]}}""")
                 "/IPlayerService/GetOwnedGames/v1/" -> ok(
                     """{"response":{"game_count":2,"games":[
@@ -57,8 +58,8 @@ class StoreClientsTest {
                 else -> MockResponse(code = 404)
             }
         }
-        val steam = SteamClient(http, url)
-        val session = steam.login("""{"success":1,"data":{"webapi_token":"h.$claims.s"}}""")
+        val steam = SteamClient(http, url, url, url)
+        val session = steam.login("")
         assertEquals("76561190000000000", session.accountId)
         assertEquals("Dani", session.displayName)
 
@@ -69,7 +70,7 @@ class StoreClientsTest {
     }
 
     @Test fun `steam avisa de perfil privado, clave mala y sesion caducada`() {
-        val steam = SteamClient(http, url)
+        val steam = SteamClient(http, url, url, url)
         val key = Credentials(accountId = "76561190000000000", apiKey = "k")
         answer = { ok("""{"response":{}}""") }
         assertThrows(StoreException::class.java) { runBlocking { steam.library(key, emptySet()) } }
@@ -151,21 +152,5 @@ class StoreClientsTest {
         assertThrows(LoginRequiredException::class.java) {
             runBlocking { GogClient(http, url, url).library(Credentials("1", accessToken = "t"), emptySet()) }
         }
-    }
-
-    @Test fun `metacritic solo acepta el titulo exacto y soporta fichas sin nota`() = runBlocking {
-        answer = { request ->
-            when {
-                request.url.encodedPath == "/api/storesearch/" ->
-                    ok("""{"total":2,"items":[{"id":400,"name":"Portal"},{"id":620,"name":"Portal 2"}]}""")
-                request.url.queryParameter("appids") == "620" ->
-                    ok("""{"620":{"success":true,"data":{"metacritic":{"score":95,"url":"x"}}}}""")
-                else -> ok("""{"1":{"success":true,"data":[]}}""")
-            }
-        }
-        val metacritic = MetacriticClient(http, url)
-        assertEquals(MetacriticClient.Result(620, 95), metacritic.lookup("Portal II", null))
-        assertEquals(MetacriticClient.Result(null, null), metacritic.lookup("Portal 3", null))
-        assertEquals(MetacriticClient.Result(1, null), metacritic.lookup("Lo que sea", 1))
     }
 }

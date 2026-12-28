@@ -1,5 +1,6 @@
 package com.mrsantazos.biblioteca.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -27,21 +28,32 @@ interface LibraryDao {
     @Query("SELECT * FROM games WHERE normalizedTitle = :normalized ORDER BY id LIMIT 1")
     suspend fun findByTitle(normalized: String): Game?
 
-    @Query("SELECT * FROM games WHERE metacriticCheckedAt IS NULL AND hidden = 0 ORDER BY id LIMIT 1")
-    suspend fun nextWithoutMetacritic(): Game?
+    @Query("SELECT * FROM games WHERE infoCheckedAt IS NULL AND hidden = 0 ORDER BY id LIMIT 1")
+    suspend fun nextWithoutInfo(): Game?
 
-    @Query("SELECT COUNT(*) FROM games WHERE metacriticCheckedAt IS NULL AND hidden = 0")
-    fun observePendingMetacritic(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM games WHERE infoCheckedAt IS NULL AND hidden = 0")
+    fun observePendingInfo(): Flow<Int>
 
-    @Query("UPDATE games SET metacriticCheckedAt = NULL WHERE metacritic IS NULL")
-    suspend fun retryMissingMetacritic()
+    @Query(
+        "UPDATE games SET infoCheckedAt = NULL, " +
+            "metacriticCheckedAt = CASE WHEN metacritic IS NULL THEN NULL ELSE metacriticCheckedAt END " +
+            "WHERE metacritic IS NULL OR id NOT IN (SELECT gameId FROM game_info)",
+    )
+    suspend fun retryMissingInfo()
+
+    @Query("SELECT * FROM game_info WHERE gameId = :id")
+    fun observeInfo(id: Long): Flow<GameInfo?>
+
+    @Upsert suspend fun save(info: GameInfo)
 
     /** No pisa una nota que el usuario haya escrito mientras se buscaba. */
     @Query(
-        "UPDATE games SET metacritic = :score, steamAppId = COALESCE(steamAppId, :steamAppId), " +
-            "metacriticCheckedAt = :now WHERE id = :id AND metacriticCheckedAt IS NULL",
+        "UPDATE games SET metacritic = CASE WHEN metacriticCheckedAt IS NULL THEN :score ELSE metacritic END, " +
+            "metacriticCheckedAt = COALESCE(metacriticCheckedAt, :now), " +
+            "steamAppId = COALESCE(steamAppId, :steamAppId), coverUrl = COALESCE(:coverUrl, coverUrl), " +
+            "infoCheckedAt = :now WHERE id = :id",
     )
-    suspend fun setFoundMetacritic(id: Long, score: Int?, steamAppId: Long?, now: Long)
+    suspend fun setFound(id: Long, score: Int?, steamAppId: Long?, coverUrl: String?, now: Long)
 
     @Query("SELECT * FROM copies WHERE store = :store")
     suspend fun copies(store: Store): List<Copy>
@@ -81,7 +93,11 @@ interface LibraryDao {
     suspend fun deleteAccount(store: Store)
 }
 
-@Database(entities = [Game::class, Copy::class, Account::class], version = 1)
+@Database(
+    entities = [Game::class, Copy::class, Account::class, GameInfo::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class BibliotecaDatabase : RoomDatabase() {
     abstract fun dao(): LibraryDao
 }

@@ -1,6 +1,7 @@
 package com.mrsantazos.biblioteca.data
 
 import androidx.room.withTransaction
+import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.stores.StoreLibrary
 import java.util.UUID
 
@@ -9,9 +10,10 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     val games = dao.observeGames()
     val accounts = dao.observeAccounts()
-    val pendingMetacritic = dao.observePendingMetacritic()
+    val pendingInfo = dao.observePendingInfo()
 
     fun game(id: Long) = dao.observeGame(id)
+    fun info(id: Long) = dao.observeInfo(id)
 
     /** Vuelca la biblioteca de una tienda, uniendo cada juego con los que ya existan. */
     suspend fun applySync(store: Store, library: StoreLibrary) = db.withTransaction {
@@ -99,8 +101,9 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
     suspend fun setMetacritic(id: Long, score: Int?) =
         edit(id) { it.copy(metacritic = score, metacriticCheckedAt = System.currentTimeMillis()) }
 
+    /** Con otro título puede ser otro juego para los buscadores, así que se vuelve a consultar la ficha. */
     suspend fun rename(id: Long, title: String) = edit(id) {
-        it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title))
+        it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title), infoCheckedAt = null)
     }
 
     /** Une [from] dentro de [into] sin perder valoraciones ni notas. */
@@ -144,6 +147,8 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         if (dao.copyCount(copy.gameId) == 0) dao.deleteGame(copy.gameId)
     }
 
+    suspend fun currentGame(id: Long) = dao.game(id)?.game
+
     suspend fun gameCopies(id: Long) = dao.copyCount(id)
 
     suspend fun deleteGame(id: Long) = dao.deleteGame(id)
@@ -167,9 +172,14 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.deleteAccount(store)
     }
 
-    suspend fun nextWithoutMetacritic() = dao.nextWithoutMetacritic()
-    suspend fun retryMissingMetacritic() = dao.retryMissingMetacritic()
+    suspend fun nextWithoutInfo() = dao.nextWithoutInfo()
+    suspend fun retryMissingInfo() = dao.retryMissingInfo()
 
-    suspend fun setFoundMetacritic(id: Long, score: Int?, steamAppId: Long?) =
-        dao.setFoundMetacritic(id, score, steamAppId, System.currentTimeMillis())
+    /** Guarda lo encontrado, o solo que ya se buscó si [found] es nulo. */
+    suspend fun setFoundInfo(id: Long, found: FoundInfo?) = db.withTransaction {
+        // El juego puede haberse unido con otro mientras se buscaba.
+        if (dao.game(id) == null) return@withTransaction
+        dao.setFound(id, found?.metacritic, found?.steamAppId, found?.coverUrl, System.currentTimeMillis())
+        found?.info?.let { dao.save(it.copy(gameId = id)) }
+    }
 }

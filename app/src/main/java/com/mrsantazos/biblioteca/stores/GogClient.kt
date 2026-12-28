@@ -24,6 +24,10 @@ class GogClient(
 ) : StoreClient {
     override val store = Store.GOG
 
+    override val cookieUrls = listOf("https://www.gog.com", "https://login.gog.com", "https://auth.gog.com")
+
+    override fun webLogin() = WebLogin(LOGIN_URL) { url, _ -> url.startsWith(REDIRECT_PAGE) && codeFrom(url) != null }
+
     override suspend fun login(code: String): Credentials {
         val clean = codeFrom(code) ?: throw StoreException("Esa dirección no contiene un código de GOG")
         val credentials = token("authorization_code") {
@@ -38,7 +42,7 @@ class GogClient(
     }
 
     override suspend fun refresh(credentials: Credentials): Credentials =
-        if (credentials.expiresAt > System.currentTimeMillis() + EXPIRY_MARGIN_MS) {
+        if (credentials.isFresh()) {
             credentials
         } else {
             token("refresh_token") { addQueryParameter("refresh_token", credentials.refreshToken) }
@@ -124,12 +128,11 @@ class GogClient(
         private const val CLIENT_ID = "46899977096215655"
         private const val CLIENT_SECRET = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9"
 
+        private const val REDIRECT_PAGE = "https://embed.gog.com/on_login_success"
         const val REDIRECT_URL = "https://embed.gog.com/on_login_success?origin=client"
         const val LOGIN_URL = "https://auth.gog.com/auth?client_id=$CLIENT_ID" +
             "&redirect_uri=https%3A%2F%2Fembed.gog.com%2Fon_login_success%3Forigin%3Dclient" +
             "&response_type=code&layout=client2"
-
-        fun isRedirect(url: String) = url.startsWith("https://embed.gog.com/on_login_success")
 
         /** Acepta el código suelto o la dirección completa en la que termina el acceso. */
         fun codeFrom(text: String): String? {

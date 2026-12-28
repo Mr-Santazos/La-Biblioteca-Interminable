@@ -2,7 +2,6 @@ package com.mrsantazos.biblioteca.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -43,27 +42,31 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mrsantazos.biblioteca.data.Store
-import com.mrsantazos.biblioteca.stores.EpicClient
-import com.mrsantazos.biblioteca.stores.GogClient
-import com.mrsantazos.biblioteca.stores.SteamClient
+import com.mrsantazos.biblioteca.stores.SessionCookies
+import com.mrsantazos.biblioteca.stores.WebLogin
 import kotlinx.serialization.json.Json
 
 data class LoginState(val working: Boolean = false, val error: String? = null)
 
 /**
  * Inicio de sesión en la web oficial de la tienda. La contraseña nunca pasa por la aplicación: solo se
- * recoge el código que la tienda entrega al terminar.
+ * recoge la sesión que la tienda entrega al terminar.
+ *
+ * @param webLogin nulo si la tienda solo admite una clave.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     store: Store,
+    webLogin: WebLogin?,
+    cookies: SessionCookies,
     state: LoginState,
     onCode: (String) -> Unit,
     onSteamKey: (steamId: String, key: String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var manual by rememberSaveable { mutableStateOf(false) }
+    val hasAlternative = webLogin != null && (store == Store.STEAM || store in pasteable)
+    var manual by rememberSaveable { mutableStateOf(webLogin == null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -72,7 +75,9 @@ fun LoginScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
                 actions = {
-                    TextButton(onClick = { manual = !manual }) { Text(if (manual) "Usar la web" else "Otra forma") }
+                    if (hasAlternative) {
+                        TextButton(onClick = { manual = !manual }) { Text(if (manual) "Usar la web" else "Otra forma") }
+                    }
                 },
             )
         },
@@ -85,9 +90,10 @@ fun LoginScreen(
                 state.working -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
+                webLogin == null -> ItchKeyForm(onCode)
                 manual && store == Store.STEAM -> SteamKeyForm(onSteamKey)
-                manual -> PasteCodeForm(store, onCode)
-                else -> LoginWebView(store, onCode)
+                manual -> PasteCodeForm(store, webLogin.url, onCode)
+                else -> LoginWebView(webLogin, cookies, onCode)
             }
         }
     }
@@ -95,7 +101,7 @@ fun LoginScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun LoginWebView(store: Store, onCode: (String) -> Unit) {
+private fun LoginWebView(login: WebLogin, cookies: SessionCookies, onCode: (String) -> Unit) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     BackHandler(canGoBack) { webView?.goBack() }
@@ -106,8 +112,8 @@ private fun LoginWebView(store: Store, onCode: (String) -> Unit) {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                webViewClient = LoginWebClient(store, onCode) { canGoBack = it }
-                loadUrl(loginUrl(store))
+                webViewClient = LoginWebClient(login, cookies, onCode) { canGoBack = it }
+                loadUrl(login.url)
                 webView = this
             }
         },
@@ -118,69 +124,42 @@ private fun LoginWebView(store: Store, onCode: (String) -> Unit) {
     )
 }
 
-private fun loginUrl(store: Store) = when (store) {
-    Store.STEAM -> SteamClient.LOGIN_URL
-    Store.EPIC -> EpicClient.LOGIN_URL
-    Store.GOG -> GogClient.LOGIN_URL
-    else -> error("${store.label} no se puede enlazar")
-}
-
-/** Vigila la navegación hasta que la tienda entrega el código, y lo entrega una sola vez. */
+/** Vigila la navegación hasta que la tienda da la sesión por iniciada, y avisa una sola vez. */
 private class LoginWebClient(
-    private val store: Store,
+    private val login: WebLogin,
+    private val cookies: SessionCookies,
     private val onCode: (String) -> Unit,
     private val onHistory: (canGoBack: Boolean) -> Unit,
 ) : WebViewClient() {
     private var done = false
-    private var askedForToken = false
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        val url = request.url.toString()
-        if (captureGog(url)) return true
         // Enlaces a aplicaciones (steam://, intent://): se ignoran y se sigue en la web.
         return request.url.scheme != "https" && request.url.scheme != "http"
     }
 
+    // Las tiendas que devuelven el código en la dirección pueden acabar en una página que no carga.
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-        captureGog(url)
+        if (url.contains("code=")) check(view, url)
     }
 
-    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) =
+    // Algunas webs cambian de página sin recargar, así que no basta con onPageFinished.
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         onHistory(view.canGoBack())
-
-    override fun onPageFinished(view: WebView, url: String) {
-        if (done) return
-        val uri = Uri.parse(url)
-        when (store) {
-            Store.EPIC -> if (uri.host == "www.epicgames.com" && uri.path == EpicClient.CODE_PATH) {
-                readBody(view) { body -> if (EpicClient.codeFrom(body) != null) finish(body) }
-            }
-            Store.STEAM -> when {
-                url.startsWith(SteamClient.TOKEN_URL) -> readBody(view) { body ->
-                    if (SteamClient.tokenFrom(body) != null) finish(body) else view.loadUrl(SteamClient.LOGIN_URL)
-                }
-                uri.host == "store.steampowered.com" && !askedForToken && hasSteamSession() -> {
-                    askedForToken = true
-                    view.loadUrl(SteamClient.TOKEN_URL)
-                }
-            }
-            else -> Unit
-        }
+        if (login.script != null) check(view, url)
     }
 
-    private fun captureGog(url: String): Boolean {
-        if (store != Store.GOG || !GogClient.isRedirect(url) || GogClient.codeFrom(url) == null) return false
-        finish(url)
-        return true
-    }
+    override fun onPageFinished(view: WebView, url: String) = check(view, url)
 
-    private fun hasSteamSession() =
-        CookieManager.getInstance().getCookie("https://store.steampowered.com")?.contains("steamLoginSecure=") == true
-
-    private fun readBody(view: WebView, onText: (String) -> Unit) =
-        view.evaluateJavascript("document.body.innerText") { quoted ->
-            runCatching { Json.decodeFromString<String>(quoted) }.onSuccess(onText)
+    private fun check(view: WebView, url: String) {
+        if (done || !login.isDone(url, cookies)) return
+        val script = login.script ?: return finish(url)
+        view.evaluateJavascript(script) { quoted ->
+            runCatching { Json.decodeFromString<String>(quoted) }.getOrNull()
+                ?.takeIf { it.trimStart().startsWith("{") || it.trimStart().startsWith("[") }
+                ?.let(::finish)
         }
+    }
 
     private fun finish(code: String) {
         if (done) return
@@ -189,30 +168,56 @@ private class LoginWebClient(
     }
 }
 
+/** Tiendas en las que se puede copiar el resultado desde otro navegador. */
+private val pasteable = setOf(Store.EPIC, Store.GOG, Store.AMAZON, Store.XBOX)
+
 @Composable
-private fun PasteCodeForm(store: Store, onCode: (String) -> Unit) {
+private fun PasteCodeForm(store: Store, url: String, onCode: (String) -> Unit) {
     val browser = LocalUriHandler.current
     var text by rememberSaveable { mutableStateOf("") }
     Form {
         Text("Útil si entras con Google, que no permite iniciar sesión dentro de otras aplicaciones.")
-        OutlinedButton(onClick = { browser.openUri(loginUrl(store)) }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { browser.openUri(url) }, modifier = Modifier.fillMaxWidth()) {
             Text("1. Abrir ${store.label} en el navegador")
         }
         Text(
-            if (store == Store.GOG) {
-                "2. Inicia sesión. Cuando la página se quede en blanco, copia su dirección completa y pégala aquí."
-            } else {
+            if (store == Store.EPIC) {
                 "2. Inicia sesión. Verás un texto con «authorizationCode»: cópialo entero y pégalo aquí."
+            } else {
+                "2. Inicia sesión. Cuando termine, copia la dirección completa de la página y pégala aquí."
             },
         )
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            label = { Text(if (store == Store.GOG) "Dirección o código" else "Texto o código") },
+            label = { Text(if (store == Store.EPIC) "Texto o código" else "Dirección") },
             maxLines = 5,
             modifier = Modifier.fillMaxWidth(),
         )
         Button(enabled = text.isNotBlank(), onClick = { onCode(text) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Enlazar")
+        }
+    }
+}
+
+@Composable
+private fun ItchKeyForm(onKey: (String) -> Unit) {
+    val browser = LocalUriHandler.current
+    var key by rememberSaveable { mutableStateOf("") }
+    Form {
+        Text("itch.io se enlaza con una clave que creas en tu cuenta. Pulsa «Generate new API key» y cópiala.")
+        OutlinedButton(
+            onClick = { browser.openUri("https://itch.io/user/settings/api-keys") },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Crear la clave en itch.io") }
+        OutlinedTextField(
+            value = key,
+            onValueChange = { key = it },
+            label = { Text("Clave") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(enabled = key.isNotBlank(), onClick = { onKey(key) }, modifier = Modifier.fillMaxWidth()) {
             Text("Enlazar")
         }
     }

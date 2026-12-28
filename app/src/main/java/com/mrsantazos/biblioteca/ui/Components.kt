@@ -36,18 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mrsantazos.biblioteca.data.Game
+import com.mrsantazos.biblioteca.data.coverCandidates
 import kotlin.math.absoluteValue
 
 private val spineColors = listOf(
     0xFF2F5D62, 0xFF6B3E3E, 0xFF3F4E7A, 0xFF5B5230, 0xFF54406B, 0xFF2E5B43, 0xFF7A4B2A, 0xFF37505F,
 ).map(::Color)
-
-private fun coverCandidates(game: Game): List<String> = buildList {
-    val steam = game.steamAppId?.let { "https://cdn.cloudflare.steamstatic.com/steam/apps/$it" }
-    steam?.let { add("$it/library_600x900.jpg") }
-    game.coverUrl?.let { add(it) }
-    steam?.let { add("$it/header.jpg") }
-}
 
 /** Carátula del juego, o un lomo con su título si no hay ninguna imagen disponible. */
 @Composable

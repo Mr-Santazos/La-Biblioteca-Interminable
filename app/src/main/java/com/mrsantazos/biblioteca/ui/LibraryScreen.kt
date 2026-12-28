@@ -60,12 +60,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.update.UpdateState
 
 @Composable
 fun LibraryScreen(
     state: LibraryState,
     filter: LibraryFilter,
     syncing: Boolean,
+    update: UpdateState,
+    onUpdate: () -> Unit,
     onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
     onOpenGame: (Long) -> Unit,
     onAdd: () -> Unit,
@@ -84,6 +87,7 @@ fun LibraryScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             Header(state, filter, onFilter, onAccounts)
+            UpdateBanner(update, onUpdate)
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             when {
                 state.loading -> Unit
@@ -110,6 +114,43 @@ fun LibraryScreen(
 }
 
 private fun counted(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
+
+/** Solo ocupa sitio cuando hay una versión nueva. */
+@Composable
+private fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit) {
+    val update = when (state) {
+        UpdateState.None -> return
+        is UpdateState.Available -> state.update
+        is UpdateState.Downloading -> state.update
+        is UpdateState.Installing -> state.update
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Versión ${update.version} disponible", style = MaterialTheme.typography.titleMedium)
+                    when (state) {
+                        is UpdateState.Available -> (state.error ?: update.notes.lineSequence().first().ifBlank { null })
+                            ?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3) }
+                        is UpdateState.Downloading -> Text("Descargando…", style = MaterialTheme.typography.bodyMedium)
+                        else -> Text("Confirma la instalación", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (state !is UpdateState.Downloading) {
+                    Button(onClick = onUpdate, modifier = Modifier.padding(start = 12.dp)) { Text("Actualizar") }
+                }
+            }
+            if (state is UpdateState.Downloading) {
+                LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
 
 @Composable
 private fun Header(

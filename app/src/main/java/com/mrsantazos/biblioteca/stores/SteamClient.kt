@@ -10,35 +10,56 @@ import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.URLEncoder
 import java.util.Base64
 
 /**
  * Biblioteca de Steam mediante GetOwnedGames de su Web API.
  *
  * Admite la clave oficial del usuario o el token que la propia web de Steam da a quien ha iniciado
- * sesión. El token dura un día y no se puede renovar desde aquí: hay que volver a pasar por la web.
+ * sesión, que dura un día y se renueva con las cookies de esa sesión.
  */
 class SteamClient(
     private val http: OkHttpClient,
     private val apiUrl: String = "https://api.steampowered.com",
+    private val storeUrl: String = "https://store.steampowered.com",
+    private val loginUrl: String = "https://login.steampowered.com",
 ) : StoreClient {
     override val store = Store.STEAM
 
-    /** [code] es la respuesta de [TOKEN_URL]. */
-    override suspend fun login(code: String): Credentials {
-        val token = tokenFrom(code) ?: throw LoginRequiredException("Steam no ha iniciado la sesión")
+    override val cookieUrls =
+        listOf("https://store.steampowered.com", "https://login.steampowered.com", "https://steamcommunity.com")
+
+    override fun webLogin() = WebLogin(LOGIN_URL) { url, cookies ->
+        url.startsWith("https://store.steampowered.com/") &&
+            cookies.get("https://store.steampowered.com")?.contains("steamLoginSecure=") == true
+    }
+
+    /** La web ya ha iniciado la sesión y sus cookies están en [http]; [code] no hace falta. */
+    override suspend fun login(code: String): Credentials = withName(webSession())
+
+    private suspend fun webSession(): Credentials {
+        val token = webToken("$storeUrl$TOKEN_PATH")
+            // La sesión de la tienda dura un día, pero la de acceso dura meses y sabe renovarla.
+            ?: webToken("$loginUrl/jwt/refresh?redir=${URLEncoder.encode("$storeUrl$TOKEN_PATH", "UTF-8")}")
+            ?: throw LoginRequiredException("La sesión de Steam ha caducado")
         val claims = runCatching {
             json.parseToJsonElement(String(Base64.getUrlDecoder().decode(token.split('.')[1]))).jsonObject
         }.getOrElse { throw StoreException("Steam ha devuelto un token inesperado") }
         val steamId = claims["sub"]?.jsonPrimitive?.contentOrNull
             ?: throw StoreException("Steam no ha indicado la cuenta")
-        return withName(
-            Credentials(
-                accountId = steamId,
-                accessToken = token,
-                expiresAt = (claims["exp"]?.jsonPrimitive?.longOrNull ?: 0) * 1000,
-            ),
+        return Credentials(
+            accountId = steamId,
+            accessToken = token,
+            expiresAt = (claims["exp"]?.jsonPrimitive?.longOrNull ?: 0) * 1000,
         )
+    }
+
+    private suspend fun webToken(url: String): String? = try {
+        tokenFrom(http.fetchText(Request.Builder().url(url).build()))
+    } catch (e: HttpStatusException) {
+        if (e.code >= 500 || e.code == 429) throw e
+        null
     }
 
     suspend fun loginWithKey(steamId: String, apiKey: String): Credentials {
@@ -58,10 +79,8 @@ class SteamClient(
     }
 
     override suspend fun refresh(credentials: Credentials): Credentials {
-        val expired = credentials.apiKey.isEmpty() &&
-            credentials.expiresAt < System.currentTimeMillis() + EXPIRY_MARGIN_MS
-        if (expired) throw LoginRequiredException("La sesión de Steam ha caducado")
-        return credentials
+        if (credentials.apiKey.isNotEmpty() || credentials.isFresh()) return credentials
+        return webSession().copy(displayName = credentials.displayName)
     }
 
     override suspend fun library(credentials: Credentials, knownIds: Set<String>): StoreLibrary {
@@ -130,7 +149,7 @@ class SteamClient(
 
     companion object {
         const val LOGIN_URL = "https://store.steampowered.com/login/"
-        const val TOKEN_URL = "https://store.steampowered.com/pointssummary/ajaxgetasyncconfig"
+        private const val TOKEN_PATH = "/pointssummary/ajaxgetasyncconfig"
 
         fun tokenFrom(body: String): String? = runCatching {
             json.parseToJsonElement(body).jsonObject["data"]?.jsonObject
