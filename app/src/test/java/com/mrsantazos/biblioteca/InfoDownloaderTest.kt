@@ -11,6 +11,9 @@ import com.mrsantazos.biblioteca.data.BibliotecaDatabase
 import com.mrsantazos.biblioteca.data.InfoCount
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.info.SourceFailedException
+import com.mrsantazos.biblioteca.info.SourceHealth
+import com.mrsantazos.biblioteca.info.SteamBusyException
 import com.mrsantazos.biblioteca.stores.HttpStatusException
 import com.mrsantazos.biblioteca.sync.InfoDownloader
 import com.mrsantazos.biblioteca.sync.InfoDownloader.Outcome
@@ -24,7 +27,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class InfoDownloaderTest {
@@ -40,10 +42,11 @@ class InfoDownloaderTest {
     private suspend fun count(): InfoCount = repository.infoCount.first()
 
     /** @param answer lanza la excepción que toque; si no, la ficha no existe. */
-    private fun downloader(answer: (String) -> Unit) = InfoDownloader(
+    private fun downloader(cover: (String) -> String? = { "https://img/$it.jpg" }, answer: (String) -> Unit) = InfoDownloader(
         repository,
+        SourceHealth(),
         { title, _ -> asked += title; answer(title); null },
-        { "https://img/$it.jpg" },
+        { cover(it) },
         { true },
         { pauses += it },
     )
@@ -58,17 +61,28 @@ class InfoDownloaderTest {
         assertEquals("https://img/Uno.jpg", repository.games.first().first { it.game.title == "Uno" }.game.coverUrl)
     }
 
-    @Test fun `un juego que falla no detiene a los demas y acaba descartado`() = runBlocking {
+    @Test fun `un juego que falla no detiene a los demas y se repite al final`() = runBlocking {
         add("Malo", "Uno", "Otro")
-        val outcome = downloader { if (it == "Malo") throw HttpStatusException(500, "x") }.run({ false }) { _, _ -> }
+        val outcome = downloader { if (asked.size == 1) throw SourceFailedException("Steam", false) }.run({ false }) { _, _ -> }
         assertEquals(Outcome.DONE, outcome)
         assertEquals(listOf("Malo", "Uno", "Otro", "Malo"), asked)
         assertEquals(0, count().pending)
     }
 
+    @Test fun `aunque Steam falle siempre se recorren todos y se ponen sus caratulas`() = runBlocking {
+        val titles = List(8) { "Juego ${'A' + it}" }.toTypedArray()
+        add(*titles)
+        val outcome = downloader { throw SourceFailedException("Steam", true) }.run({ false }) { _, _ -> }
+        assertEquals(Outcome.STUCK, outcome)
+        assertEquals(16, asked.size)
+        assertEquals(8, repository.games.first().count { it.game.coverUrl != null })
+        assertEquals(8, count().pending)
+    }
+
     @Test fun `sin conexion para pronto y no da nada por perdido`() = runBlocking {
         add("A1", "B1", "C1", "D1", "E1")
-        assertEquals(Outcome.STUCK, downloader { throw IOException() }.run({ false }) { _, _ -> })
+        val none = SourceFailedException("Steam", true)
+        assertEquals(Outcome.STUCK, downloader({ throw none }) { throw none }.run({ false }) { _, _ -> })
         assertEquals(3, asked.size)
         assertEquals(5, count().pending)
     }
@@ -76,18 +90,24 @@ class InfoDownloaderTest {
     @Test fun `si Steam pide esperar se espera y se sigue con el mismo juego`() = runBlocking {
         add("Uno")
         val waits = mutableListOf<Boolean>()
-        val outcome = downloader { if (asked.size == 1) throw HttpStatusException(429, "x") }
+        val outcome = downloader { if (asked.size == 1) throw SteamBusyException() }
             .run({ false }) { _, waiting -> waits += waiting }
         assertEquals(Outcome.DONE, outcome)
         assertEquals(listOf(false, true, false), waits)
         assertEquals(60_000L, pauses.first())
-        assertEquals(Outcome.DONE, downloader {}.run({ false }) { _, _ -> })
     }
 
-    @Test fun `si Steam no deja de pedir esperas se para`() = runBlocking {
-        add("Uno")
-        assertEquals(Outcome.STUCK, downloader { throw HttpStatusException(429, "x") }.run({ false }) { _, _ -> })
-        assertEquals(1, count().pending)
+    @Test fun `si Steam no deja de pedir esperas se sigue sin Steam`() = runBlocking {
+        add("Uno", "Otro")
+        val health = SourceHealth()
+        val downloader = InfoDownloader(
+            repository, health,
+            { _, _ -> health.ask(SourceHealth.STEAM) { throw HttpStatusException(429, "x") } },
+            { "https://img/$it.jpg" }, { true }, { pauses += it },
+        )
+        assertEquals(Outcome.STUCK, downloader.run({ false }) { _, _ -> })
+        assertEquals(5, pauses.count { it == 60_000L })
+        assertEquals(2, repository.games.first().count { it.game.coverUrl != null })
     }
 
     @Test fun `al acabarse el tiempo pide seguir`() = runBlocking {

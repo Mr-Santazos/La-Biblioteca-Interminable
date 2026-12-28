@@ -30,9 +30,9 @@ interface LibraryDao {
 
     @Query(
         "SELECT * FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL) AND hidden = 0 " +
-            "AND id NOT IN (:skip) ORDER BY id LIMIT 1",
+            "AND id > :after ORDER BY id LIMIT 1",
     )
-    suspend fun nextWithoutInfo(skip: Set<Long>): Game?
+    suspend fun nextWithoutInfo(after: Long): Game?
 
     @Query(
         "SELECT COUNT(*) AS total, COUNT(CASE WHEN infoCheckedAt IS NULL OR coverCheckedAt IS NULL THEN 1 END) AS pending " +

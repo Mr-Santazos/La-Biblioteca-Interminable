@@ -63,6 +63,7 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val deadline = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(8)
         val downloader = InfoDownloader(
             container.repository,
+            container.sourceHealth,
             container.gameInfo::find,
             container.covers::find,
             ::download,

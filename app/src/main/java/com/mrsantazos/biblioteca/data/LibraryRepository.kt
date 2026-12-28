@@ -225,7 +225,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.deleteAccount(store)
     }
 
-    suspend fun nextWithoutInfo(skip: Set<Long> = emptySet()) = dao.nextWithoutInfo(skip)
+    suspend fun nextWithoutInfo(after: Long = 0) = dao.nextWithoutInfo(after)
     suspend fun retryMissingInfo() = db.withTransaction {
         dao.retryMissingInfo()
         dao.recheckCovers()

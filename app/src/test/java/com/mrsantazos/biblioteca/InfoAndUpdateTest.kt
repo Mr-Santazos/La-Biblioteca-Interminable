@@ -3,7 +3,9 @@ package com.mrsantazos.biblioteca
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.GameInfoClient
-import com.mrsantazos.biblioteca.stores.HttpStatusException
+import com.mrsantazos.biblioteca.info.SourceFailedException
+import com.mrsantazos.biblioteca.info.SourceHealth
+import com.mrsantazos.biblioteca.info.SteamBusyException
 import com.mrsantazos.biblioteca.stores.StoreException
 import com.mrsantazos.biblioteca.update.UpdateClient
 import kotlinx.coroutines.runBlocking
@@ -22,7 +24,7 @@ import java.security.MessageDigest
 class InfoAndUpdateTest {
     @get:Rule val server = FakeServer()
     private val http = OkHttpClient()
-    private val info get() = GameInfoClient(http, server.url, server.url) { "${server.url}/$it" }
+    private val info get() = GameInfoClient(http, server.url, server.url, { "${server.url}/$it" }, SourceHealth(pause = {}))
 
     @Test fun `ficha completa desde Steam`() = runBlocking {
         server.on("/api/storesearch/", """{"items":[{"id":400,"name":"Portal"},{"id":620,"name":"Portal 2"}]}""")
@@ -66,7 +68,7 @@ class InfoAndUpdateTest {
         assertNull(info.find("No existe", null))
     }
 
-    private val covers get() = CoverClient(http, server.url, server.url, server.url, server.url, server.url, server.url)
+    private val covers get() = CoverClient(http, server.url, server.url, server.url, server.url, server.url, server.url, SourceHealth(pause = {}))
 
     @Test fun `la caratula se busca sin la edicion ni la plataforma`() = runBlocking {
         server.on("/v1/catalog") {
@@ -85,7 +87,7 @@ class InfoAndUpdateTest {
         assertEquals("https://img/c.jpg", covers.find("Control for Xbox One"))
         assertNull(covers.find("Alan Wake"))
         server.on("/api/storesearch/") { MockResponse(code = 429) }
-        assertThrows(HttpStatusException::class.java) { runBlocking { covers.find("Alan Wake") } }
+        assertThrows(SteamBusyException::class.java) { runBlocking { covers.find("Alan Wake") } }
         assertTrue(covers.options("Alan Wake").isEmpty())
     }
 
@@ -115,6 +117,33 @@ class InfoAndUpdateTest {
         assertEquals(listOf("hades"), TitleNormalizer.searchVariants("Hades™"))
         assertEquals("fifa 23", TitleNormalizer.searchVariants("FIFA 23 PS4 & PS5").last())
         assertTrue(TitleNormalizer.searchVariants("PC").isNotEmpty())
+    }
+
+    @Test fun `una web que rechaza o no contesta no impide usar las demas`() = runBlocking {
+        val health = SourceHealth(pause = {})
+        val dead = "http://127.0.0.1:1"
+        val client = CoverClient(http, server.url, server.url, server.url, dead, dead, server.url, health)
+        server.on("/w/api.php") { MockResponse(code = 403) }
+        server.on("/v1/catalog", """{"products":[{"title":"Control","coverVertical":"https://img/c.jpg"}]}""")
+        assertEquals("https://img/c.jpg", client.find("Control"))
+        repeat(4) { assertNull(client.find("Alan Wake")) }
+        assertEquals(mapOf("Xbox" to "no se puede conectar", "Nintendo" to "no se puede conectar", "Wikipedia" to "error 403"), health.problems.value)
+        assertEquals(1, server.requests.count { it.url.encodedPath == "/w/api.php" }) // No se insiste.
+        assertEquals(listOf("GOG"), client.options("Control").map { it.source })
+
+        val offline = CoverClient(http, dead, dead, dead, dead, dead, dead, SourceHealth(pause = {}))
+        repeat(5) {
+            val error = assertThrows(SourceFailedException::class.java) { runBlocking { offline.find("Control") } }
+            assertTrue(error.offline)
+        }
+    }
+
+    @Test fun `si Wikipedia rechaza la ficha se queda sin ella`() = runBlocking<Unit> {
+        server.on("/api/storesearch/", """{"items":[]}""")
+        server.on("/en/w/api.php") { MockResponse(code = 403) }
+        assertNull(info.find("Bloodborne", null))
+        server.on("/api/storesearch/") { MockResponse(code = 500) }
+        assertThrows(SourceFailedException::class.java) { runBlocking { info.find("Bloodborne", null) } }
     }
 
     private fun release(version: String, digest: String) = """{"tag_name":"v$version","body":"Novedades",

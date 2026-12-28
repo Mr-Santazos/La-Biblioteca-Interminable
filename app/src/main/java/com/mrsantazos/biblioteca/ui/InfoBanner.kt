@@ -27,7 +27,7 @@ fun InfoBanner(progress: InfoProgress, onContinue: () -> Unit, modifier: Modifie
     val detail = when (work) {
         is InfoWork.Running -> if (work.waiting) "Steam pide ir más despacio. Sigue en un minuto." else work.title
         InfoWork.Queued -> "Esperando para empezar. Hace falta conexión a internet."
-        is InfoWork.Paused -> "Fallo de conexión. Se reintenta a las ${DateFormat.getTimeFormat(context).format(Date(work.resumesAt))}."
+        is InfoWork.Paused -> "No se ha podido seguir. Se reintenta a las ${DateFormat.getTimeFormat(context).format(Date(work.resumesAt))}."
         InfoWork.Stopped -> "En pausa."
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

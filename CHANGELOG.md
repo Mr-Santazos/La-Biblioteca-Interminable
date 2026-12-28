@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.10
+
+La descarga ya no se bloquea cuando falla un juego o una web.
+
+- Si una web falla, se salta y se busca en las demás. Cuentas indica cuál falla y por qué.
+- Solo se detiene si no hay conexión. Lo que quede pendiente de Steam se reintenta al final.
+
 ## 0.2.9
 
 La descarga de carátulas ya no se queda parada y enseña su progreso.

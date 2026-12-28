@@ -41,6 +41,7 @@ fun AccountsScreen(
     accounts: List<Account>,
     gameCounts: Map<Store, Int>,
     download: InfoProgress?,
+    failingSources: Map<String, String>,
     syncing: Boolean,
     onLogin: (Store) -> Unit,
     onUnlink: (Store) -> Unit,
@@ -87,6 +88,14 @@ fun AccountsScreen(
             )
             Text("Carátulas e información", style = MaterialTheme.typography.titleMedium)
             download?.let { InfoBanner(it, onContinueDownload) }
+            if (failingSources.isNotEmpty()) {
+                Text(
+                    "Webs que fallan ahora: " + failingSources.entries.joinToString { "${it.key} (${it.value})" } +
+                        ". Se sigue con las demás. Más tarde puedes repetir la búsqueda con el botón de abajo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             OutlinedButton(onClick = onRetryInfo, modifier = Modifier.fillMaxWidth()) {
                 Text("Buscar la información que falta")
             }

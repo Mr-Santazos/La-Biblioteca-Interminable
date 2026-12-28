@@ -31,14 +31,19 @@ class GameInfoClient(
     private val storeUrl: String = "https://store.steampowered.com",
     private val steamApiUrl: String = "https://api.steampowered.com",
     private val wikipediaUrl: (lang: String) -> String = { "https://$it.wikipedia.org" },
+    private val health: SourceHealth = SourceHealth(),
 ) {
+    /** Solo falla si falla Steam: lo que no se encuentra allí puede no estar tampoco en Wikipedia. */
     suspend fun find(title: String, steamAppId: Long?): FoundInfo? {
-        val appId = steamAppId ?: searchSteam(title)
-        val steam = appId?.let { steamInfo(it) }
+        val steam = health.ask(SourceHealth.STEAM) { (steamAppId ?: searchSteam(title))?.let { steamInfo(it) } }
         if (steam?.info != null) return steam
         // Una copia de Steam retirada de la venta puede no tener ficha; Wikipedia completa lo que falte.
-        val wikipedia = wikipediaInfo(title) ?: return steam
-        return wikipedia.copy(steamAppId = appId, coverUrl = steam?.coverUrl ?: wikipedia.coverUrl)
+        val wikipedia = try {
+            health.ask(SourceHealth.WIKIPEDIA) { wikipediaInfo(title) }
+        } catch (e: SourceFailedException) {
+            null
+        } ?: return steam
+        return wikipedia.copy(steamAppId = steam?.steamAppId ?: steamAppId, coverUrl = steam?.coverUrl ?: wikipedia.coverUrl)
     }
 
     /** Solo acepta la ficha cuyo título coincide: es mejor no dar datos que dar los de otro juego. */

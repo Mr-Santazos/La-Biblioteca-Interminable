@@ -1,8 +1,6 @@
 package com.mrsantazos.biblioteca.info
 
 import com.mrsantazos.biblioteca.data.TitleNormalizer
-import com.mrsantazos.biblioteca.stores.HttpStatusException
-import com.mrsantazos.biblioteca.stores.StoreException
 import com.mrsantazos.biblioteca.stores.fetchJson
 import com.mrsantazos.biblioteca.stores.get
 import com.mrsantazos.biblioteca.stores.items
@@ -15,6 +13,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 
 data class CoverOption(val title: String, val url: String, val source: String)
 
@@ -27,17 +26,37 @@ class CoverClient(
     private val xboxUrl: String = "https://displaycatalog.mp.microsoft.com",
     private val nintendoUrl: String = "https://searching.nintendo-europe.com",
     private val wikipediaUrl: String = "https://en.wikipedia.org",
+    private val health: SourceHealth = SourceHealth(),
 ) {
-    private val sources: List<suspend (String) -> List<CoverOption>> = listOf(::steam, ::gog, ::xbox, ::nintendo, ::wikipedia)
+    private val sources: Map<String, suspend (String) -> List<CoverOption>> = mapOf(
+        SourceHealth.STEAM to ::steam,
+        "GOG" to ::gog,
+        "Xbox" to ::xbox,
+        "Nintendo" to ::nintendo,
+        SourceHealth.WIKIPEDIA to ::wikipedia,
+    )
 
-    /** La primera cuyo título coincide. Se prueba con el título completo y después sin plataforma ni edición. */
+    /**
+     * La primera cuyo título coincide. Se prueba con el título completo y después sin plataforma ni edición.
+     *
+     * Las webs que fallan se saltan. Solo lanza una excepción si no ha contestado ninguna.
+     */
     suspend fun find(title: String): String? {
+        var answered = false
+        var failure: SourceFailedException? = null
         for (variant in TitleNormalizer.searchVariants(title)) {
             val wanted = TitleNormalizer.normalize(variant)
-            for (source in sources) {
-                search(source, variant, waitIfBusy = true).find { TitleNormalizer.normalize(it.title) == wanted }?.let { return it.url }
+            for ((name, search) in sources) {
+                try {
+                    val options = health.ask(name) { search(variant) }.orEmpty()
+                    answered = true
+                    options.find { TitleNormalizer.normalize(it.title) == wanted }?.let { return it.url }
+                } catch (e: SourceFailedException) {
+                    failure = e
+                }
             }
         }
+        if (!answered) failure?.let { throw it }
         return null
     }
 
@@ -45,25 +64,17 @@ class CoverClient(
     suspend fun options(text: String): List<CoverOption> = coroutineScope {
         val term = TitleNormalizer.searchable(text)
         if (term.isEmpty()) return@coroutineScope emptyList()
-        val found = sources.map { async { search(it, term).take(MAX_PER_SOURCE) } }.awaitAll()
-        found.flatten().distinctBy { it.url }
-    }
-
-    /**
-     * Que una web falle no impide buscar en las demás. Sin conexión sí se avisa, y con [waitIfBusy]
-     * también si piden ir más despacio, para reintentarlo luego en vez de dar la carátula por perdida.
-     */
-    private suspend fun search(
-        source: suspend (String) -> List<CoverOption>,
-        term: String,
-        waitIfBusy: Boolean = false,
-    ): List<CoverOption> = try {
-        source(term)
-    } catch (e: HttpStatusException) {
-        if (waitIfBusy && e.code == 429) throw e
-        emptyList()
-    } catch (e: StoreException) {
-        emptyList()
+        val found = sources.values.map { search ->
+            async {
+                try {
+                    Result.success(search(term).take(MAX_PER_SOURCE))
+                } catch (e: IOException) {
+                    Result.failure(e)
+                }
+            }
+        }.awaitAll()
+        if (found.all { it.isFailure }) found.first().getOrThrow()
+        found.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.url }
     }
 
     private suspend fun steam(term: String): List<CoverOption> {
@@ -151,10 +162,13 @@ class CoverClient(
     }
 }
 
+/** Wikipedia, entre otras, rechaza el que OkHttp pone por defecto. */
+internal const val PUBLIC_USER_AGENT = "GameLibraryAndroid/1.0"
+
 /** Consulta sin sesión, identificada con un nombre genérico. */
 internal suspend fun OkHttpClient.getPublic(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement = fetchJson(
     Request.Builder().url(url.toHttpUrl().newBuilder().apply(params).build())
-        .header("User-Agent", "GameLibraryAndroid/1.0")
+        .header("User-Agent", PUBLIC_USER_AGENT)
         .build(),
 )
 

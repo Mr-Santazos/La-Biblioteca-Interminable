@@ -14,6 +14,8 @@ import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.CoverFiles
 import com.mrsantazos.biblioteca.info.GameInfoClient
+import com.mrsantazos.biblioteca.info.PUBLIC_USER_AGENT
+import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.stores.AmazonClient
 import com.mrsantazos.biblioteca.stores.BattleNetClient
 import com.mrsantazos.biblioteca.stores.EaClient
@@ -41,7 +43,7 @@ class BibliotecaApp : Application(), SingletonImageLoader.Factory {
 
     /** Las carátulas se guardan fuera de la caché, que Android vacía cuando falta espacio. */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
-        .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.http })) }
+        .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.imageHttp })) }
         .diskCache {
             DiskCache.Builder()
                 .directory(filesDir.resolve("covers").toOkioPath())
@@ -53,6 +55,9 @@ class BibliotecaApp : Application(), SingletonImageLoader.Factory {
 
 class AppContainer(context: Context) {
     val http = OkHttpClient()
+    val imageHttp = http.newBuilder().addInterceptor { chain ->
+        chain.proceed(chain.request().newBuilder().header("User-Agent", PUBLIC_USER_AGENT).build())
+    }.build()
     private val database =
         Room.databaseBuilder(context, BibliotecaDatabase::class.java, "biblioteca.db").build()
 
@@ -67,8 +72,9 @@ class AppContainer(context: Context) {
 
     val repository = LibraryRepository(database)
     val steam by lazy { SteamClient(browserHttp) }
-    val gameInfo = GameInfoClient(http)
-    val covers = CoverClient(http)
+    val sourceHealth = SourceHealth()
+    val gameInfo = GameInfoClient(http, health = sourceHealth)
+    val covers = CoverClient(http, health = sourceHealth)
     val coverFiles = CoverFiles(context, http)
     val storeSync by lazy {
         StoreSync(

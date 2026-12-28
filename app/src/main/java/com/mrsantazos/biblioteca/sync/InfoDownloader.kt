@@ -4,14 +4,15 @@ import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.coverCandidates
 import com.mrsantazos.biblioteca.info.FoundInfo
-import com.mrsantazos.biblioteca.stores.HttpStatusException
-import com.mrsantazos.biblioteca.stores.StoreException
+import com.mrsantazos.biblioteca.info.SourceFailedException
+import com.mrsantazos.biblioteca.info.SourceHealth
+import com.mrsantazos.biblioteca.info.SteamBusyException
 import kotlinx.coroutines.delay
-import java.io.IOException
 
-/** Descarga las fichas y carátulas pendientes, juego a juego. */
+/** Descarga las fichas y carátulas pendientes, juego a juego. Un juego que falla no detiene a los demás. */
 class InfoDownloader(
     private val repository: LibraryRepository,
+    private val health: SourceHealth,
     private val findInfo: suspend (title: String, steamAppId: Long?) -> FoundInfo?,
     private val findCover: suspend (title: String) -> String?,
     /** Guarda la imagen en el móvil. Falso si no se puede. */
@@ -22,80 +23,86 @@ class InfoDownloader(
         DONE,
         /** Se ha acabado el tiempo, pero todo va bien: se puede seguir enseguida. */
         MORE,
-        /** Falla la conexión o las webs: hay que esperar. */
+        /** No hay conexión, o Steam no contesta: hay que esperar. */
         STUCK,
     }
 
     /** @param onGame recibe cada juego que empieza, y si se está esperando porque Steam pide ir más despacio. */
     suspend fun run(expired: () -> Boolean, onGame: suspend (title: String, waiting: Boolean) -> Unit): Outcome {
-        val skipped = mutableSetOf<Long>()
+        health.reset()
+        var last = 0L
         var secondRound = false
-        var failuresInARow = 0
+        var offlineInARow = 0
         var waits = 0
         while (!expired()) {
-            val game = repository.nextWithoutInfo(skipped)
+            val game = repository.nextWithoutInfo(after = last)
             if (game == null) {
-                if (skipped.isEmpty()) return Outcome.DONE
+                // Los que se han saltado, más los que se hayan añadido o cambiado mientras tanto.
+                if (repository.nextWithoutInfo() == null) return Outcome.DONE
                 if (secondRound) return Outcome.STUCK
                 secondRound = true
-                skipped.clear()
+                last = 0
                 continue
             }
             onGame(game.title, false)
             try {
-                process(game)
-                failuresInARow = 0
+                val offline = process(game)
                 waits = 0
-            } catch (e: IOException) {
-                if (e is HttpStatusException && e.code == 429) {
-                    if (++waits > MAX_WAITS) return Outcome.STUCK
+                offlineInARow = if (offline) offlineInARow + 1 else 0
+                if (offlineInARow >= MAX_OFFLINE) return Outcome.STUCK
+                last = game.id
+            } catch (e: SteamBusyException) {
+                if (++waits <= MAX_WAITS) {
                     onGame(game.title, true)
                     pause(60_000)
-                    continue
+                } else {
+                    // Se sigue sin Steam con las carátulas de las demás webs.
+                    health.rest(SourceHealth.STEAM)
+                    waits = 0
                 }
-                // Un juego que falla no detiene a los demás. Si la web lo rechaza dos veces, se da por no encontrado.
-                if (secondRound && e is HttpStatusException) giveUp(game) else skipped += game.id
-                if (++failuresInARow >= MAX_FAILURES) return Outcome.STUCK
             }
         }
         return Outcome.MORE
     }
 
-    /** Despacio: Steam corta a partir de unas 200 consultas cada 5 minutos. */
-    private suspend fun process(game: Game) {
+    /**
+     * Despacio: Steam corta a partir de unas 200 consultas cada 5 minutos.
+     *
+     * @return si no ha contestado ninguna web, señal de que no hay conexión.
+     */
+    private suspend fun process(game: Game): Boolean {
+        var infoFailure: SourceFailedException? = null
         if (game.infoCheckedAt == null) {
-            val found = try {
-                findInfo(game.title, game.steamAppId)
-            } catch (e: HttpStatusException) {
-                if (e.code == 429 || e.code == 403 || e.code >= 500) throw e
-                null
-            } catch (e: StoreException) {
-                null
+            try {
+                repository.setFoundInfo(game.id, findInfo(game.title, game.steamAppId))
+                pause(if (game.steamAppId == null) 3_200 else 1_600)
+            } catch (e: SourceFailedException) {
+                infoFailure = e
             }
-            repository.setFoundInfo(game.id, found)
-            pause(if (game.steamAppId == null) 3_200 else 1_600)
         }
-        checkCover(game.id)
+        // Aunque falte la ficha, la carátula puede estar en otra web.
+        val coverFailure = if (game.coverCheckedAt == null) checkCover(game.id) else null
+        return coverFailure?.offline == true && infoFailure?.offline != false
     }
 
     /** Deja la carátula guardada en el móvil para verla sin conexión. Si no hay o no se descarga, busca otra. */
-    private suspend fun checkCover(gameId: Long) {
-        val game = repository.currentGame(gameId) ?: return
+    private suspend fun checkCover(gameId: Long): SourceFailedException? {
+        val game = repository.currentGame(gameId) ?: return null
         val other = if (coverCandidates(game).any { download(it) }) {
             null
         } else {
-            findCover(game.title)?.also { download(it) }.also { pause(1_600) }
+            try {
+                findCover(game.title)?.also { download(it) }.also { pause(1_600) }
+            } catch (e: SourceFailedException) {
+                return e
+            }
         }
         repository.setCheckedCover(gameId, other)
-    }
-
-    private suspend fun giveUp(game: Game) {
-        if (repository.currentGame(game.id)?.infoCheckedAt == null) repository.setFoundInfo(game.id, null)
-        repository.setCheckedCover(game.id, null)
+        return null
     }
 
     private companion object {
-        const val MAX_FAILURES = 3
-        const val MAX_WAITS = 6
+        const val MAX_OFFLINE = 3
+        const val MAX_WAITS = 5
     }
 }

@@ -145,6 +145,7 @@ fun BibliotecaNavigation(container: AppContainer) {
         }
         composable<AccountsRoute> {
             val accounts by repository.accounts.collectAsStateWithLifecycle(emptyList())
+            val failingSources by container.sourceHealth.problems.collectAsStateWithLifecycle()
             val counts by remember {
                 repository.games.map { all -> all.flatMap { it.copies }.groupingBy(Copy::store).eachCount() }
             }.collectAsStateWithLifecycle(emptyMap())
@@ -152,6 +153,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                 accounts = accounts,
                 gameCounts = counts,
                 download = download,
+                failingSources = failingSources,
                 syncing = syncing,
                 onLogin = { nav.navigate(LoginRoute(it.name)) },
                 onUnlink = { store -> writes.launch { container.storeSync.unlink(store) } },
