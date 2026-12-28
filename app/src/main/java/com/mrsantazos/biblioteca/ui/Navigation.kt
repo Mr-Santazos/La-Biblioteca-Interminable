@@ -34,9 +34,11 @@ import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.WishSource
+import com.mrsantazos.biblioteca.data.counts
 import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.looksEnglish
 import com.mrsantazos.biblioteca.sync.InfoProgress
+import com.mrsantazos.biblioteca.sync.MissingNotice
 import com.mrsantazos.biblioteca.sync.readableMessage
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +59,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal object SameGamesRoute
 @Serializable internal object WishImportRoute
 @Serializable internal data class WishRoute(val source: String, val externalId: String)
+@Serializable internal data object MissingRoute
 @Serializable internal data class GameRoute(val id: Long)
 @Serializable internal data class CoverWebRoute(val id: Long, val title: String)
 @Serializable internal data class LoginRoute(val store: String)
@@ -75,11 +78,19 @@ fun BibliotecaNavigation(container: AppContainer) {
     val download by remember {
         combine(repository.infoCount, container.scheduler.infoWork, InfoProgress::of)
     }.collectAsStateWithLifecycle(null)
+    val missing by repository.missing.collectAsStateWithLifecycle(emptyList())
+    val seenMissing by container.missingNotice.seen.collectAsStateWithLifecycle()
     // La descarga funciona también sin el permiso; solo se pierde su notificación.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val continueDownload = {
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         container.scheduler.fetchInfo()
+    }
+    val retryInfo: () -> Unit = {
+        writes.launch {
+            repository.retryMissingInfo()
+            continueDownload()
+        }
     }
 
     NavHost(nav, startDestination = LibraryRoute) {
@@ -110,6 +121,9 @@ fun BibliotecaNavigation(container: AppContainer) {
                         onFavorite = library::setFavorite,
                         suggestions = suggestions.size,
                         onReview = { nav.navigate(SameGamesRoute) },
+                        missing = if (download == null && MissingNotice.isNew(missing.counts(), seenMissing)) missing.size else 0,
+                        onMissing = { nav.navigate(MissingRoute) },
+                        onDismissMissing = { container.missingNotice.markSeen(missing.counts()) },
                         bottomBar = bar,
                     )
                     HomeTab.QUEUE -> {
@@ -134,6 +148,18 @@ fun BibliotecaNavigation(container: AppContainer) {
                     )
                 }
             }
+        }
+        composable<MissingRoute> {
+            LaunchedEffect(missing) { if (download == null) container.missingNotice.markSeen(missing.counts()) }
+            MissingScreen(
+                missing = missing,
+                onOpenGame = { nav.navigate(GameRoute(it)) },
+                onRetry = {
+                    retryInfo()
+                    nav.popBackStack(LibraryRoute, false)
+                },
+                onBack = { nav.popBackStack() },
+            )
         }
         composable<SameGamesRoute> {
             val merged by remember {
@@ -270,12 +296,9 @@ fun BibliotecaNavigation(container: AppContainer) {
                 onSync = container.scheduler::syncNow,
                 onContinueDownload = continueDownload,
                 onReviewMerges = { nav.navigate(SameGamesRoute) },
-                onRetryInfo = {
-                    writes.launch {
-                        repository.retryMissingInfo()
-                        continueDownload()
-                    }
-                },
+                onRetryInfo = retryInfo,
+                missing = missing.size,
+                onMissing = { nav.navigate(MissingRoute) },
                 onBack = { nav.popBackStack() },
             )
         }

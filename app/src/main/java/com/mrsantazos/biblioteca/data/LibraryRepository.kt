@@ -23,6 +23,11 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
     }
     val languages: Flow<Map<Long, GameLanguages>> = dao.observeLanguages().map { all -> all.associateBy { it.gameId } }
 
+    /** Lo que ya se ha buscado sin encontrarlo. */
+    val missing: Flow<List<MissingInfo>> = combine(games, dao.observeGamesWithInfo(), languages) { games, withInfo, languages ->
+        findMissing(games, withInfo.toSet(), languages)
+    }.flowOn(Dispatchers.Default)
+
     suspend fun withoutLanguages() = dao.withoutLanguages()
 
     suspend fun saveLanguages(languages: GameLanguages) = db.withTransaction {

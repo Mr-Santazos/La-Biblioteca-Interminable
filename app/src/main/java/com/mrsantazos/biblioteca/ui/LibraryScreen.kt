@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,14 +59,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,9 +97,14 @@ fun LibraryScreen(
     onFavorite: (id: Long, favorite: Boolean) -> Unit = { _, _ -> },
     suggestions: Int = 0,
     onReview: () -> Unit = {},
+    /** Juegos con algo que no se ha encontrado al terminar la descarga. */
+    missing: Int = 0,
+    onMissing: () -> Unit = {},
+    onDismissMissing: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     val grid = rememberLazyGridState()
+    val atTop by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 } }
     // Con el filtro de los juegos que ya se ven: si no, se movería la lista anterior.
     BackToTopWhenChanged(state.filter) { grid.scrollToItem(0) }
     Scaffold(
@@ -103,7 +113,9 @@ fun LibraryScreen(
             if (state.total > 0) {
                 ExtendedFloatingActionButton(
                     onClick = onAdd,
-                    icon = { Icon(Icons.Filled.Add, null) },
+                    // Al bajar se encoge para no tapar las carátulas.
+                    expanded = atTop,
+                    icon = { Icon(Icons.Filled.Add, if (atTop) null else "Añadir juego") },
                     text = { Text("Añadir juego") },
                 )
             }
@@ -114,14 +126,20 @@ fun LibraryScreen(
             UpdateBanner(update, onUpdate)
             download?.let { InfoBanner(it, onContinueDownload, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (suggestions > 0) {
-                Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (suggestions == 1) "Hay una pareja de juegos que puede ser el mismo" else "Hay $suggestions parejas de juegos que pueden ser el mismo",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onReview) { Text("Revisar") }
-                }
+                Notice(
+                    if (suggestions == 1) "Hay una pareja de juegos que puede ser el mismo" else "Hay $suggestions parejas de juegos que pueden ser el mismo",
+                    "Revisar",
+                    onReview,
+                )
+            }
+            if (missing > 0) {
+                Notice(
+                    "Descarga terminada. " +
+                        if (missing == 1) "A un juego le falta algo que no se ha encontrado." else "A $missing juegos les falta algo que no se ha encontrado.",
+                    "Ver",
+                    onMissing,
+                    onDismissMissing,
+                )
             }
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             when {
@@ -157,6 +175,55 @@ fun LibraryScreen(
 }
 
 private fun counted(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
+
+/** Cuántos juegos hay y cómo van, con los colores de las marcas de las carátulas. */
+@Composable
+private fun Counts(state: LibraryState) {
+    val parts = listOf(
+        Triple(state.halfway, "a medias", HalfwayColor),
+        Triple(state.completed, if (state.completed == 1) "completado" else "completados", CompletedColor),
+        Triple(state.unplayed, "sin jugar", MaterialTheme.colorScheme.outline),
+    )
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clearAndSetSemantics {
+            contentDescription = (listOf(counted(state.total, "juego")) + parts.map { "${it.first} ${it.second}" }).joinToString(", ")
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Count(state.total, if (state.total == 1) "juego" else "juegos", null)
+            parts.forEach { (number, label, color) -> Count(number, label, color) }
+        }
+        Row(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
+            parts.filter { it.first > 0 }.forEach { (number, _, color) ->
+                Box(Modifier.weight(number.toFloat()).fillMaxHeight().background(color))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Count(number: Int, label: String, color: Color?) = Column {
+    Text("$number", style = NumberStyle)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        color?.let { Box(Modifier.size(7.dp).background(it, CircleShape)) }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Aviso con un botón, y otro para quitarlo si se puede. */
+@Composable
+private fun Notice(text: String, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)? = null) = Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shape = RoundedCornerShape(16.dp),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+) {
+    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+        TextButton(onClick = onAction) { Text(action) }
+        onDismiss?.let { IconButton(onClick = it) { Icon(Icons.Filled.Clear, "Quitar el aviso") } }
+    }
+}
 
 /** Solo ocupa sitio cuando hay una versión nueva. */
 @Composable
@@ -202,23 +269,10 @@ private fun Header(
     onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
     onAccounts: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("La Biblioteca Interminable", style = MaterialTheme.typography.titleLarge)
-            if (state.total > 0) {
-                Text(
-                    "${counted(state.total, "juego")}, ${state.halfway} a medias, ${counted(state.completed, "completado")}, " +
-                    "${state.unplayed} sin jugar",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        TextButton(onClick = onAccounts) { Text("Cuentas") }
+    Logo(Modifier.padding(top = 12.dp)) {
+        TextButton(onClick = onAccounts, modifier = Modifier.padding(end = 8.dp)) { Text("Cuentas") }
     }
+    if (state.total > 0) Counts(state)
     if (state.total + state.hidden == 0) return
 
     TextField(
@@ -234,7 +288,7 @@ private fun Header(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = CircleShape,
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
@@ -359,6 +413,8 @@ private fun SortChip(selected: SortBy, onSelect: (SortBy) -> Unit) {
 }
 
 internal val FavoriteColor = Color(0xFFC2185B)
+private val CompletedColor = Color(0xFF3A9D55)
+private val HalfwayColor = Color(0xFF2F7DD1)
 
 @Composable
 private fun GameCard(
@@ -370,7 +426,6 @@ private fun GameCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     val game = item.game
-    val shape = RoundedCornerShape(6.dp)
     Column(
         Modifier.combinedClickable(
             onClickLabel = "Abrir ficha",
@@ -395,7 +450,8 @@ private fun GameCard(
             )
         }
         Surface(
-            shape = shape,
+            shape = CoverShape,
+            shadowElevation = 6.dp,
             border = if (game.queuePosition != null) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
         ) {
@@ -407,15 +463,16 @@ private fun GameCard(
                 }
                 val corner = Modifier.align(Alignment.TopEnd).padding(6.dp)
                 if (game.completed) {
-                    CoverBadge(Icons.Filled.Check, "Completado", Color(0xFF2E7D32), corner)
+                    CoverBadge(Icons.Filled.Check, "Completado", CompletedColor, corner)
                 } else if (game.played) {
-                    CoverBadge(Icons.Filled.PlayArrow, "Jugado, sin completar", Color(0xFF1565C0), corner)
+                    CoverBadge(Icons.Filled.PlayArrow, "Jugado, sin completar", HalfwayColor, corner)
                 }
             }
         }
         Text(
             game.title,
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp).semantics {

@@ -1,6 +1,7 @@
 package com.mrsantazos.biblioteca
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -40,7 +41,7 @@ class AppFlowTest {
         compose.waitUntilAtLeastOneExists(hasText("Físico · PS2"), 10_000)
         compose.onNodeWithText("Completado").performClick()
         compose.onNodeWithContentDescription("Volver").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("1 juego, 0 a medias, 1 completado, 0 sin jugar"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("1 juego, 0 a medias, 1 completado, 0 sin jugar"), 10_000)
 
         compose.onNodeWithText("Cuentas").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Buscar la información que falta"), 10_000)

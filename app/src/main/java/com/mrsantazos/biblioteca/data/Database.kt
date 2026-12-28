@@ -106,6 +106,9 @@ interface LibraryDao {
     @Query("SELECT gameId, genres FROM game_info WHERE genres != ''")
     fun observeGenres(): Flow<List<GameGenres>>
 
+    @Query("SELECT gameId FROM game_info")
+    fun observeGamesWithInfo(): Flow<List<Long>>
+
     @Upsert suspend fun save(info: GameInfo)
 
     @Query("SELECT * FROM game_info WHERE descriptionEs = '' AND description != ''")

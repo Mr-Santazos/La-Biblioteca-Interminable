@@ -24,10 +24,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameLanguages
@@ -59,19 +62,22 @@ fun WishGameScreen(
         topBar = {
             TopAppBar(
                 title = {},
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
             )
         },
     ) { padding ->
+        val shown = game.asGame.let { it.copy(coverUrl = it.coverUrl ?: details.coverUrl) }
+        val scroll = rememberScrollState()
+        Backdrop(shown, scroll)
         Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            Modifier.padding(padding).verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val shown = game.asGame.let { it.copy(coverUrl = it.coverUrl ?: details.coverUrl) }
-                Cover(shown, Modifier.width(128.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
+            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Cover(shown, Modifier.width(128.dp).aspectRatio(2f / 3f).shadow(10.dp, CoverShape).clip(CoverShape))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(game.title, style = MaterialTheme.typography.headlineSmall)
                     details.info?.releaseDate?.ifBlank { null }?.let {
@@ -90,7 +96,7 @@ fun WishGameScreen(
                     onClick = { onOpenGame(owned.game.id) },
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -100,7 +106,7 @@ fun WishGameScreen(
                     }
                 }
             }
-            Column {
+            Panel {
                 Text("Precio", style = MaterialTheme.typography.titleMedium)
                 game.offers.forEachIndexed { index, offer ->
                     if (index > 0) HorizontalDivider()
@@ -118,7 +124,7 @@ fun WishGameScreen(
             }
             details.duration?.let { DurationSection(it.main, it.extra, it.full) }
             val languages = @Composable { LanguageSection(details.languages) }
-            if (details.info != null) InfoSection(details.info, languages) else languages()
+            if (details.info != null) InfoSection(details.info, languages) else if (details.languages?.isEmpty == false) Panel { languages() }
             when {
                 details.loading -> {
                     Text("Buscando información…", color = MaterialTheme.colorScheme.onSurfaceVariant)

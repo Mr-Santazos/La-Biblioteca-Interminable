@@ -4,14 +4,13 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -38,16 +38,20 @@ import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.InfoCount
 import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.Merge
+import com.mrsantazos.biblioteca.data.MissingKind
 import com.mrsantazos.biblioteca.data.SameGame
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.WishStatus
+import com.mrsantazos.biblioteca.data.counts
+import com.mrsantazos.biblioteca.data.findMissing
 import com.mrsantazos.biblioteca.info.CoverOption
 import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.InfoWork
+import com.mrsantazos.biblioteca.sync.MissingNotice
 import com.mrsantazos.biblioteca.ui.AccountsScreen
 import com.mrsantazos.biblioteca.ui.AddGameScreen
 import com.mrsantazos.biblioteca.ui.BibliotecaTheme
@@ -62,6 +66,7 @@ import com.mrsantazos.biblioteca.ui.InfoSection
 import com.mrsantazos.biblioteca.ui.LibraryFilter
 import com.mrsantazos.biblioteca.ui.LibraryScreen
 import com.mrsantazos.biblioteca.ui.LibraryState
+import com.mrsantazos.biblioteca.ui.MissingScreen
 import com.mrsantazos.biblioteca.ui.QueueScreen
 import com.mrsantazos.biblioteca.ui.SameGamesScreen
 import com.mrsantazos.biblioteca.ui.SortBy
@@ -74,6 +79,7 @@ import com.mrsantazos.biblioteca.ui.formatDuration
 import com.mrsantazos.biblioteca.ui.spanishSummary
 import com.mrsantazos.biblioteca.update.Update
 import com.mrsantazos.biblioteca.update.UpdateState
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -81,7 +87,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.IOException
 
 /** Comprueba el uso de las pantallas; con `recordRoborazziDebug` deja capturas en build/outputs/roborazzi. */
 @RunWith(RobolectricTestRunner::class)
@@ -200,7 +205,7 @@ class ScreensTest {
 
     @Test fun `los filtros admiten varias opciones`() {
         showLibrary(dark = true)
-        compose.onNodeWithText("9 juegos, 4 a medias, 3 completados, 2 sin jugar").assertExists()
+        compose.onNodeWithContentDescription("9 juegos, 4 a medias, 3 completados, 2 sin jugar").assertExists()
         compose.onNodeWithText("Género").performScrollTo().performClick()
         compose.onNodeWithText("Acción").performClick()
         compose.onNodeWithText("Plataformas").performClick()
@@ -267,6 +272,50 @@ class ScreensTest {
         compose.onNodeWithText("Favoritos (1)").performClick()
         compose.onAllNodesWithText("Celeste").assertCountEquals(0)
         compose.onNode(hasText("Control") and hasClickAction()).assertExists()
+    }
+
+    @Test fun `al terminar se dice lo que no se ha encontrado`() {
+        val now = 1L
+        fun searched(title: String, change: (Game) -> Game) =
+            game(title, Store.EPIC to "").let { it.copy(game = change(it.game.copy(infoCheckedAt = now, coverCheckedAt = now, durationCheckedAt = now))) }
+        val complete = searched("Hades") { it.copy(coverUrl = "https://x/a.jpg", metacritic = 93, durationMain = 1380) }
+        val none = searched("Fortnite") { it }
+        val pending = game("Pendiente", Store.EPIC to "")
+        val hidden = searched("Oculto") { it.copy(hidden = true) }
+        val steam = searched("Control") { it.copy(steamAppId = 870780, durationFull = 60) }
+        val spoken = mapOf(complete.game.id to GameLanguages(complete.game.id, text = "5"), steam.game.id to GameLanguages(steam.game.id, searched = "GOG"))
+        val missing = findMissing(listOf(complete, none, pending, hidden, steam), setOf(complete.game.id, steam.game.id), spoken)
+        assertEquals(listOf("Control", "Fortnite"), missing.map { it.item.game.title })
+        assertEquals(setOf(MissingKind.METACRITIC, MissingKind.LANGUAGES), missing[0].kinds)
+        assertEquals(MissingKind.entries.toSet(), missing[1].kinds)
+        assertEquals(true, MissingNotice.isNew(missing.counts(), emptyMap()))
+        assertEquals(false, MissingNotice.isNew(missing.counts(), missing.counts()))
+
+        val done = mutableListOf<String>()
+        var screen by mutableStateOf(false)
+        show {
+            if (screen) {
+                MissingScreen(missing, { done += "ficha" }, { done += "buscar" }, {})
+            } else {
+                val filter = LibraryFilter()
+                LibraryScreen(
+                    state(filter), filter, false, UpdateState.None, {}, {}, {}, { _, _ -> }, {}, {},
+                    missing = 2, onMissing = { done += "ver" }, onDismissMissing = { done += "quitar" }, suggestions = 3,
+                )
+            }
+        }
+        compose.onNodeWithText("Descarga terminada. A 2 juegos les falta algo que no se ha encontrado.").assertExists()
+        capture("aviso-sin-encontrar")
+        compose.onNodeWithText("Ver").performClick()
+        compose.onNodeWithContentDescription("Quitar el aviso").performClick()
+        screen = true
+        compose.onNodeWithText("Falta: nota de Metacritic, idiomas").assertExists()
+        capture("sin-encontrar")
+        compose.onNodeWithText("Carátula (1)").performClick()
+        compose.onNodeWithText("Falta: nota de Metacritic, idiomas").assertDoesNotExist()
+        compose.onNode(hasText("Falta: carátula", substring = true)).performClick()
+        compose.onNodeWithText("Volver a buscar lo que falta").performClick()
+        assertEquals(listOf("ver", "quitar", "ficha", "buscar"), done)
     }
 
     @Test fun `revisar los juegos repetidos`() {
@@ -652,7 +701,7 @@ class ScreensTest {
             Account(Store.EPIC, "Daniel", System.currentTimeMillis() - 600_000),
         )
         show {
-            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), InfoProgress(258, 345, InfoWork.Queued), mapOf("Wikipedia" to "error 403"), false, {}, {}, {}, {}, {}, {}, {})
+            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), InfoProgress(258, 345, InfoWork.Queued), mapOf("Wikipedia" to "error 403"), false, {}, {}, {}, {}, {}, {}, {}, missing = 57)
         }
         compose.onNodeWithText("Renovar").assertExists()
         capture("cuentas")

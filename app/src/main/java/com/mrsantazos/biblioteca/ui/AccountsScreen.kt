@@ -50,6 +50,9 @@ fun AccountsScreen(
     onRetryInfo: () -> Unit,
     onReviewMerges: () -> Unit,
     onBack: () -> Unit,
+    /** Juegos con algo que no se ha encontrado. */
+    missing: Int = 0,
+    onMissing: () -> Unit = {},
 ) {
     var unlinking by rememberSaveable { mutableStateOf<Store?>(null) }
     Scaffold(
@@ -96,6 +99,11 @@ fun AccountsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+            if (missing > 0) {
+                OutlinedButton(onClick = onMissing, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ver lo que no se ha encontrado ($missing)")
+                }
             }
             OutlinedButton(onClick = onRetryInfo, modifier = Modifier.fillMaxWidth()) {
                 Text("Buscar la información que falta")

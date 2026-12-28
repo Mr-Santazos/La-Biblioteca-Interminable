@@ -39,14 +39,15 @@ import com.mrsantazos.biblioteca.stores.SteamClient
 import com.mrsantazos.biblioteca.stores.UbisoftClient
 import com.mrsantazos.biblioteca.stores.WebViewCookies
 import com.mrsantazos.biblioteca.stores.XboxClient
+import com.mrsantazos.biblioteca.sync.MissingNotice
 import com.mrsantazos.biblioteca.sync.StoreSync
 import com.mrsantazos.biblioteca.sync.WishlistSync
 import com.mrsantazos.biblioteca.sync.WorkScheduler
 import com.mrsantazos.biblioteca.update.UpdateClient
 import com.mrsantazos.biblioteca.update.Updater
+import kotlinx.coroutines.MainScope
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
-import kotlinx.coroutines.MainScope
 
 class BibliotecaApp : Application(), SingletonImageLoader.Factory {
     val container by lazy { AppContainer(this) }
@@ -110,6 +111,7 @@ class AppContainer(private val context: Context) {
         WishlistSync(repository, { storeSync.session(Store.STEAM) }, { steam.wishlist(it) }, { instantGaming.refresh(it) })
     }
     val scheduler by lazy { WorkScheduler(context) }
+    val missingNotice by lazy { MissingNotice(context) }
 
     /** Reanuda las descargas pendientes. La primera vez tras actualizar, repite antes lo que falló con Wikipedia. */
     suspend fun resumeDownloads() {

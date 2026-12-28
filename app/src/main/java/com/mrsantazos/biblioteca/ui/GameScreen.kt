@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +65,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
@@ -132,6 +135,7 @@ fun GameScreen(
         topBar = {
             TopAppBar(
                 title = {},
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
@@ -163,16 +167,18 @@ fun GameScreen(
             )
         },
     ) { padding ->
+        val scroll = rememberScrollState()
+        Backdrop(game, scroll)
         Column(
             Modifier
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Cover(game, Modifier.width(128.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
+            Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Cover(game, Modifier.width(128.dp).aspectRatio(2f / 3f).shadow(10.dp, CoverShape).clip(CoverShape))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(game.title, style = MaterialTheme.typography.headlineSmall)
                     if (item.playtimeMinutes > 0) {
@@ -189,7 +195,7 @@ fun GameScreen(
             }
             if (item.isDuplicated) DuplicateNotice(item)
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Panel {
                 Text("Tu partida", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ToggleChip("Jugado", game.played) { actions.setPlayed(!game.played) }
@@ -202,7 +208,7 @@ fun GameScreen(
 
             DurationSection(game.durationMain, game.durationExtra, game.durationFull)
 
-            Column {
+            Panel {
                 Text("En tus bibliotecas", style = MaterialTheme.typography.titleMedium)
                 if (item.copies.isEmpty()) {
                     Text(
@@ -221,7 +227,7 @@ fun GameScreen(
             if (automatic.isNotEmpty()) AutomaticMerges(item, automatic, actions::unmerge)
 
             val languageSection = @Composable { LanguageSection(languages) { dialog = GameDialog.LANGUAGES } }
-            if (info != null) InfoSection(info, languageSection) else languageSection()
+            if (info != null) InfoSection(info, languageSection) else Panel { languageSection() }
 
             Notes(game, actions::setNotes)
         }
@@ -252,12 +258,12 @@ internal fun DurationSection(main: Int?, extra: Int?, full: Int?) {
     val times = listOf("Historia" to main, "Con extras" to extra, "Al 100 %" to full)
         .mapNotNull { (label, minutes) -> minutes?.let { label to it } }
     if (times.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Duración estimada", style = MaterialTheme.typography.titleMedium)
+    Panel {
+        Text("Duración estimada", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             times.forEach { (label, minutes) ->
                 Column {
-                    Text(formatDuration(minutes), style = MaterialTheme.typography.titleLarge)
+                    Text(formatDuration(minutes), style = NumberStyle)
                     Text(
                         label,
                         style = MaterialTheme.typography.bodySmall,
@@ -277,7 +283,7 @@ internal fun DurationSection(main: Int?, extra: Int?, full: Int?) {
 /** Qué juegos ha juntado la aplicación en este, para corregirlo si está mal. */
 @Composable
 private fun AutomaticMerges(item: GameWithCopies, merges: List<Merge>, onUnmerge: (Merge) -> Unit) {
-    Column {
+    Panel {
         Text("Unidos automáticamente", style = MaterialTheme.typography.titleMedium)
         merges.forEach { merge ->
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -460,37 +466,39 @@ private fun MetacriticRow(game: Game, onEdit: () -> Unit) {
 @Composable
 internal fun InfoSection(info: GameInfo, languages: @Composable () -> Unit = {}) {
     val browser = LocalUriHandler.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Sobre el juego", style = MaterialTheme.typography.titleMedium)
-        if (info.description.isNotBlank()) Description(info)
-        val screenshots = info.screenshots.lines().filter { it.isNotBlank() }
-        if (screenshots.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(screenshots) { url ->
-                    AsyncImage(
-                        model = url,
-                        contentDescription = "Captura del juego",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .height(150.dp)
-                            .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    )
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Sobre el juego", style = MaterialTheme.typography.titleMedium)
+            if (info.description.isNotBlank()) Description(info)
+            val screenshots = info.screenshots.lines().filter { it.isNotBlank() }
+            if (screenshots.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(screenshots) { url ->
+                        AsyncImage(
+                            model = url,
+                            contentDescription = "Captura del juego",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .height(150.dp)
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                    }
                 }
             }
-        }
-        listOf("Género" to info.genres, "Desarrollador" to info.developers, "Editor" to info.publishers)
-            .filter { it.second.isNotBlank() }
-            .forEach { (label, value) ->
-                Column {
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value)
+            listOf("Género" to info.genres, "Desarrollador" to info.developers, "Editor" to info.publishers)
+                .filter { it.second.isNotBlank() }
+                .forEach { (label, value) ->
+                    Column {
+                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value)
+                    }
                 }
+            languages()
+            TextButton(onClick = { browser.openUri(info.sourceUrl) }, contentPadding = PaddingValues(0.dp)) {
+                Text("Ver en ${info.source}")
             }
-        languages()
-        TextButton(onClick = { browser.openUri(info.sourceUrl) }, contentPadding = PaddingValues(0.dp)) {
-            Text("Ver en ${info.source}")
         }
     }
 }
@@ -670,7 +678,7 @@ private fun DuplicateNotice(item: GameWithCopies) {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -717,6 +725,7 @@ private fun Notes(game: Game, onSave: (String) -> Unit) {
         value = text,
         onValueChange = { text = it; onSave(it) },
         label = { Text("Notas") },
+        shape = RoundedCornerShape(20.dp),
         minLines = 3,
         modifier = Modifier.fillMaxWidth(),
     )

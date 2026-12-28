@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.7.0
+
+Nuevo aspecto, con logo, y aviso de lo que no se ha encontrado al terminar la descarga.
+
+- El nombre de la aplicación es ahora un logo.
+- Fichas por apartados, con la carátula de fondo. Contador más claro y listas más ordenadas.
+- Al terminar la descarga se avisa de los juegos a los que les falta algo, y se puede ver qué es.
+
 ## 0.6.3
 
 Al cambiar un filtro o el orden, la lista vuelve al principio.

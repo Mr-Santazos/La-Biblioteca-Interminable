@@ -1,14 +1,19 @@
 package com.mrsantazos.biblioteca.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.mrsantazos.biblioteca.R
 
 // El ámbar (tertiary) se reserva para los juegos repetidos: así saltan a la vista.
 private val Dark = darkColorScheme(
@@ -61,14 +66,24 @@ private val Light = lightColorScheme(
     outlineVariant = Color(0xFFC2CCCF),
 )
 
+/** Para los títulos y el logo. Licencia en licenses/YoungSerif-OFL.txt. */
+internal val TitleFont = FontFamily(Font(R.font.young_serif))
+
 private val base = Typography()
+/** Para las cifras, porque las de [TitleFont] tienen alturas distintas. */
+internal val NumberStyle = base.titleLarge.copy(fontWeight = FontWeight.Bold)
+
 private val Type = base.copy(
-    headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
-    headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
-    titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+    headlineMedium = base.headlineMedium.copy(fontFamily = TitleFont),
+    headlineSmall = base.headlineSmall.copy(fontFamily = TitleFont),
+    titleLarge = base.titleLarge.copy(fontFamily = TitleFont),
+    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
 )
+
+/** «small» es la de los filtros, que quedan redondos. */
+private val Rounded = Shapes(small = RoundedCornerShape(16.dp), medium = RoundedCornerShape(16.dp))
 
 @Composable
 fun BibliotecaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = Type, content = content)
+    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = Type, shapes = Rounded, content = content)
 }

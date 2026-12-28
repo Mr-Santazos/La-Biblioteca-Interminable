@@ -1,6 +1,7 @@
 package com.mrsantazos.biblioteca.ui
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +136,7 @@ fun WishScreen(
             if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,10 +191,13 @@ private fun SourceLine(source: WishSource, status: WishStatus?) {
 
 @Composable
 private fun WishRow(game: WishedGame, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Ver información", onClick = onClick)) {
-        Cover(game.asGame, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClickLabel = "Ver información", onClick = onClick).padding(10.dp),
+    ) {
+        Cover(game.asGame, Modifier.width(60.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(game.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(game.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             game.owned?.let {
                 Text(
                     "Ya lo tienes en ${it.libraries.joinToString(", ")}",

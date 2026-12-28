@@ -1,5 +1,6 @@
 package com.mrsantazos.biblioteca.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -104,18 +105,20 @@ fun QueueScreen(
             LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(sorted, key = { _, item -> item.game.id }) { index, item ->
                     Row(
-                        Modifier.animateItem().fillMaxWidth().clickable { onOpenGame(item.game.id) },
+                        Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .clickable { onOpenGame(item.game.id) }.padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Cover(item.game, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
+                        Cover(item.game, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(
                                 "${index + 1}. ${item.game.title}",
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
