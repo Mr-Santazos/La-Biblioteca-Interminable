@@ -1,0 +1,307 @@
+package com.mrsantazos.biblioteca.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.mrsantazos.biblioteca.data.Copy
+import com.mrsantazos.biblioteca.data.Game
+import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.TitleNormalizer
+
+interface GameActions {
+    fun setPlayed(played: Boolean)
+    fun setCompleted(completed: Boolean)
+    fun setRating(rating: Int)
+    fun setNotes(notes: String)
+    fun setMetacritic(score: Int?)
+    fun setHidden(hidden: Boolean)
+    fun rename(title: String)
+    fun mergeInto(other: Long)
+    fun split(copy: Copy)
+    fun deleteCopy(copy: Copy)
+    fun deleteGame()
+}
+
+private enum class GameDialog { RENAME, METACRITIC, MERGE }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GameScreen(item: GameWithCopies, others: List<Game>, actions: GameActions, onBack: () -> Unit) {
+    val game = item.game
+    var dialog by rememberSaveable { mutableStateOf<GameDialog?>(null) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
+                },
+                actions = {
+                    var open by remember { mutableStateOf(false) }
+                    IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "Más opciones") }
+                    DropdownMenu(open, onDismissRequest = { open = false }) {
+                        @Composable
+                        fun option(text: String, action: () -> Unit) =
+                            DropdownMenuItem(text = { Text(text) }, onClick = { open = false; action() })
+                        option("Cambiar el título") { dialog = GameDialog.RENAME }
+                        option("Unir con otro juego") { dialog = GameDialog.MERGE }
+                        option(if (game.hidden) "Volver a mostrar" else "Ocultar") { actions.setHidden(!game.hidden) }
+                        // Los de una tienda enlazada volverían en la siguiente sincronización.
+                        if (item.copies.isEmpty()) option("Eliminar") { actions.deleteGame() }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Cover(game, Modifier.width(128.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(game.title, style = MaterialTheme.typography.headlineSmall)
+                    if (item.playtimeMinutes > 0) {
+                        Text(
+                            "${formatPlaytime(item.playtimeMinutes)} jugadas",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    MetacriticRow(game) { dialog = GameDialog.METACRITIC }
+                }
+            }
+            if (item.isDuplicated) DuplicateNotice(item)
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Tu partida", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToggleChip("Jugado", game.played) { actions.setPlayed(!game.played) }
+                    ToggleChip("Completado", game.completed) { actions.setCompleted(!game.completed) }
+                }
+                StarPicker(game.rating, actions::setRating)
+            }
+
+            Column {
+                Text("En tus bibliotecas", style = MaterialTheme.typography.titleMedium)
+                if (item.copies.isEmpty()) {
+                    Text(
+                        "Ya no está en ninguna. Se conserva por lo que anotaste.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                item.copies.sortedBy { it.store }.forEachIndexed { index, copy ->
+                    if (index > 0) HorizontalDivider()
+                    CopyRow(copy, canSplit = item.copies.size > 1, actions)
+                }
+            }
+
+            Notes(game, actions::setNotes)
+        }
+    }
+
+    when (dialog) {
+        GameDialog.RENAME -> TextDialog("Cambiar el título", game.title, { it.isNotBlank() }, { dialog = null }) {
+            actions.rename(it)
+        }
+        GameDialog.METACRITIC -> TextDialog(
+            title = "Nota de Metacritic",
+            initial = game.metacritic?.toString().orEmpty(),
+            isValid = { text -> text.isBlank() || text.trim().toIntOrNull() in 0..100 },
+            onDismiss = { dialog = null },
+            label = "De 0 a 100, o vacío para quitarla",
+            keyboard = KeyboardType.Number,
+        ) { actions.setMetacritic(it.trim().toIntOrNull()) }
+        GameDialog.MERGE -> MergeDialog(others, { dialog = null }, actions::mergeInto)
+        null -> Unit
+    }
+}
+
+@Composable
+private fun MetacriticRow(game: Game, onEdit: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        game.metacritic?.let { MetacriticBadge(it, large = true) }
+        TextButton(onClick = onEdit) {
+            Text(
+                when {
+                    game.metacritic != null -> "Metacritic"
+                    game.metacriticCheckedAt == null -> "Buscando nota…"
+                    else -> "Poner nota de Metacritic"
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DuplicateNotice(item: GameWithCopies) {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Lo tienes en ${item.libraries.size} bibliotecas", style = MaterialTheme.typography.titleMedium)
+            Text(item.libraries.joinToString(", "))
+        }
+    }
+}
+
+@Composable
+private fun ToggleChip(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(
+    selected = selected,
+    onClick = onClick,
+    label = { Text(label) },
+    leadingIcon = if (selected) ({ Icon(Icons.Filled.Check, null) }) else null,
+)
+
+@Composable
+private fun CopyRow(copy: Copy, canSplit: Boolean, actions: GameActions) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(copy.libraryLabel, style = MaterialTheme.typography.bodyLarge)
+            val details = listOfNotNull(
+                if (copy.manual) "Añadido a mano" else null,
+                copy.playtimeMinutes.takeIf { it > 0 }?.let(::formatPlaytime),
+            )
+            if (details.isNotEmpty()) {
+                Text(
+                    details.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (canSplit) TextButton(onClick = { actions.split(copy) }) { Text("Separar") }
+        if (copy.manual) TextButton(onClick = { actions.deleteCopy(copy) }) { Text("Quitar") }
+    }
+}
+
+@Composable
+private fun Notes(game: Game, onSave: (String) -> Unit) {
+    var text by rememberSaveable(game.id) { mutableStateOf(game.notes) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it; onSave(it) },
+        label = { Text("Notas") },
+        minLines = 3,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun TextDialog(
+    title: String,
+    initial: String,
+    isValid: (String) -> Boolean,
+    onDismiss: () -> Unit,
+    label: String? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+    onSave: (String) -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = label?.let { { Text(it) } },
+                isError = !isValid(text),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = isValid(text), onClick = { onSave(text); onDismiss() }) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun MergeDialog(others: List<Game>, onDismiss: () -> Unit, onMerge: (Long) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val found = remember(query, others) {
+        val wanted = TitleNormalizer.searchable(query)
+        others.filter { wanted in TitleNormalizer.searchable(it.title) }.sortedBy { it.title.lowercase() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Unir con otro juego") },
+        text = {
+            Column {
+                Text("Elige el juego que se queda. Tendrá las copias, la valoración y las notas de los dos.")
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Buscar") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                )
+                LazyColumn(Modifier.heightIn(max = 280.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+                    items(found, key = { it.id }) { game ->
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable { onMerge(game.id); onDismiss() },
+                            contentAlignment = Alignment.CenterStart,
+                        ) { Text(game.title, style = MaterialTheme.typography.bodyLarge) }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}

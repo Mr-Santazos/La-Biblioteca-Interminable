@@ -1,0 +1,87 @@
+package com.mrsantazos.biblioteca.stores
+
+import com.mrsantazos.biblioteca.data.Store
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+/** Sesión de una tienda. Se guarda cifrada en [CredentialStore]. */
+@Serializable
+data class Credentials(
+    val accountId: String,
+    val displayName: String = "",
+    val accessToken: String = "",
+    val refreshToken: String = "",
+    val expiresAt: Long = 0,
+    /** Clave de la Web API de Steam: alternativa al inicio de sesión que no caduca. */
+    val apiKey: String = "",
+)
+
+data class ExternalGame(
+    val externalId: String,
+    val title: String,
+    val coverUrl: String? = null,
+    /** Nulo si la tienda no informa del tiempo de juego. */
+    val playtimeMinutes: Int? = null,
+    val steamAppId: Long? = null,
+)
+
+/**
+ * @property games juegos con sus datos; puede omitir los que ya se conocían.
+ * @property ownedIds todos los que siguen en la cuenta, para detectar los que desaparecen.
+ */
+data class StoreLibrary(val games: List<ExternalGame>, val ownedIds: Set<String>)
+
+/** La sesión ya no vale y hay que volver a iniciarla. */
+class LoginRequiredException(message: String) : IOException(message)
+
+class HttpStatusException(val code: Int, host: String) : IOException("$host respondió con un error $code")
+
+/** La tienda ha contestado algo que no se entiende o que impide sincronizar. */
+class StoreException(message: String) : IOException(message)
+
+interface StoreClient {
+    val store: Store
+
+    /** Cambia lo que devuelve la página de inicio de sesión por una sesión. */
+    suspend fun login(code: String): Credentials
+
+    /** Renueva la sesión si está a punto de caducar. */
+    suspend fun refresh(credentials: Credentials): Credentials
+
+    suspend fun library(credentials: Credentials, knownIds: Set<String>): StoreLibrary
+}
+
+internal val json = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+}
+
+internal suspend fun OkHttpClient.fetchText(request: Request): String = runInterruptible(Dispatchers.IO) {
+    newCall(request).execute().use { response ->
+        if (!response.isSuccessful) throw HttpStatusException(response.code, request.url.host)
+        response.body.string()
+    }
+}
+
+internal suspend fun OkHttpClient.fetchJson(request: Request): JsonElement =
+    parseJson(fetchText(request), request.url.host)
+
+internal fun parseJson(text: String, host: String): JsonElement = try {
+    json.parseToJsonElement(text)
+} catch (e: IllegalArgumentException) {
+    throw StoreException("$host ha devuelto una respuesta inesperada")
+}
+
+internal inline fun <reified T> decode(text: String, host: String): T = try {
+    json.decodeFromString<T>(text)
+} catch (e: IllegalArgumentException) {
+    throw StoreException("$host ha devuelto una respuesta inesperada")
+}
+
+internal const val EXPIRY_MARGIN_MS = 5 * 60 * 1000L

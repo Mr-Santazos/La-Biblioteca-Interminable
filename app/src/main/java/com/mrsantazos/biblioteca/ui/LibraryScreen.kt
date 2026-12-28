@@ -1,0 +1,314 @@
+package com.mrsantazos.biblioteca.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mrsantazos.biblioteca.data.GameWithCopies
+
+@Composable
+fun LibraryScreen(
+    state: LibraryState,
+    filter: LibraryFilter,
+    syncing: Boolean,
+    onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
+    onOpenGame: (Long) -> Unit,
+    onAdd: () -> Unit,
+    onAccounts: () -> Unit,
+) {
+    Scaffold(
+        floatingActionButton = {
+            if (state.total > 0) {
+                ExtendedFloatingActionButton(
+                    onClick = onAdd,
+                    icon = { Icon(Icons.Filled.Add, null) },
+                    text = { Text("Añadir juego") },
+                )
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            Header(state, filter, onFilter, onAccounts)
+            if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            when {
+                state.loading -> Unit
+                state.total + state.hidden == 0 -> EmptyLibrary(syncing, onAccounts, onAdd)
+                state.games.isEmpty() -> Message("Ningún juego coincide") {
+                    TextButton(onClick = { onFilter { LibraryFilter(sortBy = it.sortBy) } }) { Text("Quitar filtros") }
+                }
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(108.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 96.dp + padding.calculateBottomPadding(),
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    items(state.games, key = { it.game.id }) { GameCard(it) { onOpenGame(it.game.id) } }
+                }
+            }
+        }
+    }
+}
+
+private fun counted(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
+
+@Composable
+private fun Header(
+    state: LibraryState,
+    filter: LibraryFilter,
+    onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
+    onAccounts: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("La Biblioteca Interminable", style = MaterialTheme.typography.titleLarge)
+            if (state.total > 0) {
+                Text(
+                    "${counted(state.total, "juego")}, ${counted(state.completed, "completado")}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        TextButton(onClick = onAccounts) { Text("Cuentas") }
+    }
+    if (state.total + state.hidden == 0) return
+
+    TextField(
+        value = filter.query,
+        onValueChange = { text -> onFilter { it.copy(query = text) } },
+        placeholder = { Text("Buscar en tus bibliotecas") },
+        leadingIcon = { Icon(Icons.Filled.Search, null) },
+        trailingIcon = {
+            if (filter.query.isNotEmpty()) {
+                IconButton(onClick = { onFilter { it.copy(query = "") } }) {
+                    Icon(Icons.Filled.Clear, "Borrar búsqueda")
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = filter.onlyDuplicated,
+            onClick = { onFilter { it.copy(onlyDuplicated = !it.onlyDuplicated) } },
+            label = { Text("Repetidos (${state.duplicated})") },
+            colors = FilterChipDefaults.filterChipColors(
+                labelColor = MaterialTheme.colorScheme.tertiary,
+                selectedContainerColor = MaterialTheme.colorScheme.tertiary,
+                selectedLabelColor = MaterialTheme.colorScheme.onTertiary,
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary),
+        )
+        ChoiceChip("Estado", Progress.entries, filter.progress, { it.label }) { value ->
+            onFilter { it.copy(progress = value) }
+        }
+        ChoiceChip("Biblioteca", state.stores, filter.store, { it.label }) { value ->
+            onFilter { it.copy(store = value) }
+        }
+        SortChip(filter.sortBy) { value -> onFilter { it.copy(sortBy = value) } }
+        if (state.hidden > 0 || filter.hidden) {
+            FilterChip(
+                selected = filter.hidden,
+                onClick = { onFilter { it.copy(hidden = !it.hidden) } },
+                label = { Text("Ocultos (${state.hidden})") },
+            )
+        }
+    }
+}
+
+/** Filtro desplegable; volver a elegir "Todos" lo quita. */
+@Composable
+private fun <T> ChoiceChip(name: String, options: List<T>, selected: T?, label: (T) -> String, onSelect: (T?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { open = true },
+            label = { Text(selected?.let(label) ?: name) },
+        )
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Todos") }, onClick = { onSelect(null); open = false })
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(label(option)) }, onClick = { onSelect(option); open = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortChip(selected: SortBy, onSelect: (SortBy) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(selected = false, onClick = { open = true }, label = { Text("Orden: ${selected.label}") })
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            SortBy.entries.forEach { option ->
+                DropdownMenuItem(text = { Text(option.label) }, onClick = { onSelect(option); open = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameCard(item: GameWithCopies, onClick: () -> Unit) {
+    val game = item.game
+    val shape = RoundedCornerShape(6.dp)
+    Column(Modifier.clickable(onClickLabel = "Abrir ficha", onClick = onClick)) {
+        Surface(
+            shape = shape,
+            border = if (item.isDuplicated) BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary) else null,
+            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+        ) {
+            Box {
+                Cover(game, Modifier.fillMaxSize())
+                if (item.isDuplicated) {
+                    Text(
+                        "×${item.libraries.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onTertiary,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(bottomEnd = 8.dp))
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                            .semantics { contentDescription = "En ${item.libraries.size} bibliotecas" },
+                    )
+                }
+                game.metacritic?.let { MetacriticBadge(it, Modifier.align(Alignment.BottomEnd).padding(6.dp)) }
+                if (game.completed) {
+                    Icon(
+                        Icons.Filled.Check,
+                        "Completado",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .background(Color(0xFF2E7D32), CircleShape)
+                            .padding(3.dp)
+                            .size(16.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            game.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            item.libraries.joinToString(", ").ifEmpty { "Sin copias" },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (item.isDuplicated) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (game.rating > 0) {
+            Stars(game.rating, 14.dp, Modifier.padding(top = 2.dp))
+        } else if (!game.played) {
+            Text(
+                "Sin jugar",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyLibrary(syncing: Boolean, onAccounts: () -> Unit, onAdd: () -> Unit) {
+    if (syncing) return Message("Trayendo tus juegos…") {}
+    Message("Tus estanterías están vacías") {
+        Text(
+            "Enlaza Steam, Epic o GOG para traer tus juegos, o añade a mano los que tienes en físico.",
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onAccounts) { Text("Enlazar una tienda") }
+        OutlinedButton(onClick = onAdd) { Text("Añadir un juego") }
+    }
+}
+
+@Composable
+private fun Message(title: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        content()
+    }
+}

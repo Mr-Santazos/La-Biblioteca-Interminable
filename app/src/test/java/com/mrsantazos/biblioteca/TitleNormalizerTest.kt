@@ -1,0 +1,35 @@
+package com.mrsantazos.biblioteca
+
+import com.mrsantazos.biblioteca.data.TitleNormalizer.normalize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+class TitleNormalizerTest {
+    private fun same(a: String, b: String) = assertEquals(normalize(a), normalize(b))
+    private fun different(a: String, b: String) = assertNotEquals(normalize(a), normalize(b))
+
+    @Test fun `une el mismo juego escrito de otra forma`() {
+        same("The Witcher® 3: Wild Hunt", "The Witcher 3 - Wild Hunt")
+        same("The Witcher 3: Wild Hunt - Complete Edition", "The Witcher 3: Wild Hunt")
+        same("Fallout 3: Game of the Year Edition", "Fallout 3")
+        same("Baldur's Gate II", "Baldur’s Gate 2")
+        same("FINAL FANTASY VII", "Final Fantasy 7")
+        same("Ori & the Blind Forest", "Ori and the Blind Forest")
+        same("Pokémon Púrpura", "Pokemon Purpura")
+    }
+
+    @Test fun `no une juegos distintos`() {
+        different("Mafia", "Mafia: Definitive Edition")
+        different("BioShock", "BioShock Remastered")
+        different("Portal", "Portal 2")
+        different("Mega Man X", "Mega Man 10")
+        different("Hollow Knight", "Hollow Knight: Silksong")
+    }
+
+    @Test fun `nunca devuelve una clave vacia`() {
+        assertEquals("ultimate", normalize("Ultimate"))
+        assertEquals("???", normalize("???"))
+        assertNotEquals("", normalize("原神"))
+    }
+}

@@ -1,0 +1,141 @@
+package com.mrsantazos.biblioteca.ui
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mrsantazos.biblioteca.data.Account
+import com.mrsantazos.biblioteca.data.Store
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountsScreen(
+    accounts: List<Account>,
+    gameCounts: Map<Store, Int>,
+    pendingMetacritic: Int,
+    syncing: Boolean,
+    onLogin: (Store) -> Unit,
+    onUnlink: (Store) -> Unit,
+    onSync: () -> Unit,
+    onRetryMetacritic: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var unlinking by rememberSaveable { mutableStateOf<Store?>(null) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Cuentas") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Store.entries.filter { it.linkable }.forEach { store ->
+                AccountCard(
+                    store = store,
+                    account = accounts.find { it.store == store },
+                    games = gameCounts[store] ?: 0,
+                    onLogin = { onLogin(store) },
+                    onUnlink = { unlinking = store },
+                )
+            }
+            if (accounts.isNotEmpty()) {
+                Button(onClick = onSync, enabled = !syncing, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (syncing) "Sincronizando…" else "Sincronizar ahora")
+                }
+            }
+            Text(
+                "Amazon, Xbox, PlayStation, Nintendo, EA, Ubisoft y Battle.net no se pueden enlazar todavía. " +
+                    "Desde «Añadir juego» puedes pegar la lista de títulos de cada una.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Notas de Metacritic", style = MaterialTheme.typography.titleMedium)
+            if (pendingMetacritic > 0) {
+                Text(
+                    "Quedan $pendingMetacritic juegos por consultar. Se buscan poco a poco en segundo plano.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            OutlinedButton(onClick = onRetryMetacritic, modifier = Modifier.fillMaxWidth()) {
+                Text("Buscar las notas que faltan")
+            }
+        }
+    }
+    unlinking?.let { store ->
+        AlertDialog(
+            onDismissRequest = { unlinking = null },
+            title = { Text("¿Desvincular ${store.label}?") },
+            text = { Text("Sus juegos saldrán de la biblioteca, salvo los que hayas valorado, completado o anotado.") },
+            confirmButton = {
+                TextButton(onClick = { onUnlink(store); unlinking = null }) { Text("Desvincular") }
+            },
+            dismissButton = { TextButton(onClick = { unlinking = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun AccountCard(store: Store, account: Account?, games: Int, onLogin: () -> Unit, onUnlink: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(store.label, style = MaterialTheme.typography.titleMedium)
+                if (account == null) {
+                    Text("Sin enlazar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(listOf(account.displayName, "$games juegos").filter { it.isNotBlank() }.joinToString(", "))
+                    account.lastSyncAt?.let {
+                        val ago = DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                        Text(
+                            "Sincronizado: $ago",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    account.error?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                if (account == null) Button(onClick = onLogin) { Text("Enlazar") }
+                if (account?.needsLogin == true) Button(onClick = onLogin) { Text("Renovar") }
+                if (account != null) TextButton(onClick = onUnlink) { Text("Desvincular") }
+            }
+        }
+    }
+}

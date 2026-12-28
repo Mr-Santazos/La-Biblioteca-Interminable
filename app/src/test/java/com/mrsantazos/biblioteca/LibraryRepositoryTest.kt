@@ -1,0 +1,127 @@
+package com.mrsantazos.biblioteca
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.mrsantazos.biblioteca.data.BibliotecaDatabase
+import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.LibraryRepository
+import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.stores.ExternalGame
+import com.mrsantazos.biblioteca.stores.StoreLibrary
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class LibraryRepositoryTest {
+    private val db = Room.inMemoryDatabaseBuilder(
+        ApplicationProvider.getApplicationContext(),
+        BibliotecaDatabase::class.java,
+    ).build()
+    private val repository = LibraryRepository(db)
+
+    @After fun close() = db.close()
+
+    private fun library(vararg games: ExternalGame) = StoreLibrary(games.toList(), games.map { it.externalId }.toSet())
+    private suspend fun all(): List<GameWithCopies> = repository.games.first()
+
+    @Test fun `une las copias de varias tiendas y las fisicas`() = runBlocking {
+        repository.applySync(Store.STEAM, library(ExternalGame("1", "Hades®"), ExternalGame("2", "Celeste")))
+        repository.applySync(Store.EPIC, library(ExternalGame("a", "Hades")))
+        repository.addManual("hades", Store.PHYSICAL, "Switch")
+
+        val hades = all().single { it.copies.size > 1 }
+        assertEquals(listOf("Steam", "Epic", "Físico · Switch"), hades.libraries)
+        assertTrue(hades.isDuplicated)
+        assertFalse(all().single { it.game.title == "Celeste" }.isDuplicated)
+    }
+
+    @Test fun `sincronizar dos veces no duplica ni pierde datos`() = runBlocking {
+        val games = library(ExternalGame("1", "Hades", playtimeMinutes = 90))
+        repository.applySync(Store.STEAM, games)
+        val id = all().single().game.id
+        repository.setRating(id, 5)
+        repository.applySync(Store.STEAM, games)
+
+        val item = all().single()
+        assertEquals(1, item.copies.size)
+        assertEquals(5, item.game.rating)
+    }
+
+    @Test fun `marca jugado al estrenarlo y respeta que se desmarque`() = runBlocking {
+        repository.applySync(Store.STEAM, library(ExternalGame("1", "Hades", playtimeMinutes = 0)))
+        assertFalse(all().single().game.played)
+        repository.applySync(Store.STEAM, library(ExternalGame("1", "Hades", playtimeMinutes = 30)))
+        assertTrue(all().single().game.played)
+
+        repository.setPlayed(all().single().game.id, false)
+        repository.applySync(Store.STEAM, library(ExternalGame("1", "Hades", playtimeMinutes = 60)))
+        assertFalse(all().single().game.played)
+    }
+
+    @Test fun `completar implica jugar y al reves`() = runBlocking {
+        val id = repository.addManual("Okami", Store.PHYSICAL, "PS2")
+        repository.setCompleted(id, true)
+        assertTrue(all().single().game.played)
+        repository.setPlayed(id, false)
+        assertFalse(all().single().game.completed)
+    }
+
+    @Test fun `lo que desaparece de la tienda se va salvo que este anotado`() = runBlocking {
+        repository.applySync(
+            Store.STEAM,
+            library(ExternalGame("1", "Demo", playtimeMinutes = 10), ExternalGame("2", "Favorito")),
+        )
+        repository.setRating(all().single { it.game.title == "Favorito" }.game.id, 4)
+        repository.applySync(Store.STEAM, library())
+
+        assertEquals("Favorito", all().single().game.title)
+        assertTrue(all().single().copies.isEmpty())
+    }
+
+    @Test fun `los juegos conocidos que Epic omite se conservan`() = runBlocking {
+        repository.applySync(Store.EPIC, library(ExternalGame("a", "Control")))
+        repository.applySync(Store.EPIC, StoreLibrary(emptyList(), setOf("a")))
+        assertEquals("Control", all().single().game.title)
+    }
+
+    @Test fun `unir y separar a mano sobrevive a la sincronizacion`() = runBlocking {
+        val steam = library(ExternalGame("1", "Mafia: Definitive Edition"))
+        repository.applySync(Store.STEAM, steam)
+        repository.applySync(Store.GOG, library(ExternalGame("9", "Mafia Remake")))
+        val (first, second) = all().map { it.game.id }
+        repository.setRating(first, 3)
+
+        repository.merge(first, second)
+        repository.applySync(Store.STEAM, steam)
+        val merged = all().single()
+        assertEquals(2, merged.copies.size)
+        assertEquals(3, merged.game.rating)
+
+        repository.split(merged.copies.first { it.store == Store.STEAM }.id)
+        repository.applySync(Store.STEAM, steam)
+        assertEquals(setOf("Mafia: Definitive Edition", "Mafia Remake"), all().map { it.game.title }.toSet())
+    }
+
+    @Test fun `la nota escrita a mano no se pisa`() = runBlocking {
+        val id = repository.addManual("Okami", Store.PHYSICAL, "PS2")
+        repository.setMetacritic(id, 93)
+        repository.setFoundMetacritic(id, 50, 1)
+        assertEquals(93, all().single().game.metacritic)
+        assertNull(repository.nextWithoutMetacritic())
+    }
+
+    @Test fun `quitar la ultima copia manual borra el juego`() = runBlocking {
+        repository.addManual("Okami", Store.PHYSICAL, "PS2")
+        repository.addManual("Okami", Store.PHYSICAL, "PS2")
+        repository.deleteManualCopy(all().single().copies.single().id)
+        assertTrue(all().isEmpty())
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo se copia la base de datos: las sesiones de las tiendas nunca salen del móvil. -->
+<full-backup-content>
+    <include domain="database" path="biblioteca.db" />
+    <include domain="database" path="biblioteca.db-wal" />
+</full-backup-content>

@@ -1,0 +1,171 @@
+package com.mrsantazos.biblioteca.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.mrsantazos.biblioteca.AppContainer
+import com.mrsantazos.biblioteca.data.Copy
+import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.LibraryRepository
+import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.stores.Credentials
+import com.mrsantazos.biblioteca.sync.readableMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import java.io.IOException
+
+// No pueden ser privadas: la navegación las lee por reflexión y la aplicación se cerraría al abrirse.
+@Serializable internal object LibraryRoute
+@Serializable internal object AddRoute
+@Serializable internal object AccountsRoute
+@Serializable internal data class GameRoute(val id: Long)
+@Serializable internal data class LoginRoute(val store: String)
+
+/** Las escrituras viven más que la pantalla: salir enseguida no debe perder el último cambio. */
+private val writes: CoroutineScope = MainScope()
+
+@Composable
+fun BibliotecaNavigation(container: AppContainer) {
+    val nav = rememberNavController()
+    val repository = container.repository
+    val library = viewModel { LibraryViewModel(repository) }
+    val syncing by container.scheduler.isSyncing.collectAsStateWithLifecycle(false)
+
+    NavHost(nav, startDestination = LibraryRoute) {
+        composable<LibraryRoute> {
+            val state by library.state.collectAsStateWithLifecycle()
+            val filter by library.filter.collectAsStateWithLifecycle()
+            LibraryScreen(
+                state = state,
+                filter = filter,
+                syncing = syncing,
+                onFilter = library::setFilter,
+                onOpenGame = { nav.navigate(GameRoute(it)) },
+                onAdd = { nav.navigate(AddRoute) },
+                onAccounts = { nav.navigate(AccountsRoute) },
+            )
+        }
+        composable<GameRoute> { entry ->
+            val id = entry.toRoute<GameRoute>().id
+            val item by remember(id) { repository.game(id) }.collectAsStateWithLifecycle(null)
+            val others by remember(id) {
+                repository.games.map { all -> all.map(GameWithCopies::game).filter { it.id != id } }
+            }.collectAsStateWithLifecycle(emptyList())
+            val actions = remember(id) {
+                RepositoryGameActions(id, repository, onGone = { nav.popBackStack(LibraryRoute, false) }) { other ->
+                    nav.navigate(GameRoute(other)) { popUpTo(LibraryRoute) }
+                }
+            }
+            item?.let { GameScreen(it, others, actions, onBack = { nav.popBackStack() }) }
+        }
+        composable<AddRoute> {
+            AddGameScreen(
+                onAdd = { titles, store, platform ->
+                    writes.launch {
+                        val ids = titles.map { repository.addManual(it, store, platform) }
+                        container.scheduler.fetchMetacritic()
+                        nav.popBackStack(LibraryRoute, false)
+                        ids.singleOrNull()?.let { nav.navigate(GameRoute(it)) }
+                    }
+                },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable<AccountsRoute> {
+            val accounts by repository.accounts.collectAsStateWithLifecycle(emptyList())
+            val pending by repository.pendingMetacritic.collectAsStateWithLifecycle(0)
+            val counts by remember {
+                repository.games.map { all -> all.flatMap { it.copies }.groupingBy(Copy::store).eachCount() }
+            }.collectAsStateWithLifecycle(emptyMap())
+            AccountsScreen(
+                accounts = accounts,
+                gameCounts = counts,
+                pendingMetacritic = pending,
+                syncing = syncing,
+                onLogin = { nav.navigate(LoginRoute(it.name)) },
+                onUnlink = { store -> writes.launch { container.storeSync.unlink(store) } },
+                onSync = container.scheduler::syncNow,
+                onRetryMetacritic = {
+                    writes.launch {
+                        repository.retryMissingMetacritic()
+                        container.scheduler.fetchMetacritic()
+                    }
+                },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable<LoginRoute> { entry ->
+            val store = Store.valueOf(entry.toRoute<LoginRoute>().store)
+            val scope = rememberCoroutineScope()
+            var state by remember { mutableStateOf(LoginState()) }
+            fun link(login: suspend () -> Credentials) {
+                state = LoginState(working = true)
+                scope.launch {
+                    state = try {
+                        container.storeSync.link(store, login())
+                        container.scheduler.syncNow()
+                        nav.popBackStack()
+                        LoginState(working = true)
+                    } catch (e: IOException) {
+                        LoginState(error = readableMessage(e))
+                    }
+                }
+            }
+            LoginScreen(
+                store = store,
+                state = state,
+                onCode = { code -> link { container.storeSync.client(store).login(code) } },
+                onSteamKey = { id, key -> link { container.steam.loginWithKey(id, key) } },
+                onBack = { nav.popBackStack() },
+            )
+        }
+    }
+}
+
+private class RepositoryGameActions(
+    private val id: Long,
+    private val repository: LibraryRepository,
+    private val onGone: () -> Unit,
+    private val onMerged: (Long) -> Unit,
+) : GameActions {
+    private fun write(block: suspend LibraryRepository.() -> Unit) {
+        writes.launch { repository.block() }
+    }
+
+    override fun setPlayed(played: Boolean) = write { setPlayed(id, played) }
+    override fun setCompleted(completed: Boolean) = write { setCompleted(id, completed) }
+    override fun setRating(rating: Int) = write { setRating(id, rating) }
+    override fun setNotes(notes: String) = write { setNotes(id, notes) }
+    override fun setMetacritic(score: Int?) = write { setMetacritic(id, score) }
+    override fun setHidden(hidden: Boolean) = write { setHidden(id, hidden) }
+    override fun rename(title: String) = write { rename(id, title) }
+    override fun split(copy: Copy) = write { split(copy.id) }
+
+    override fun mergeInto(other: Long) = write {
+        merge(id, other)
+        onMerged(other)
+    }
+
+    override fun deleteCopy(copy: Copy) = write {
+        val wasLast = gameCopies(id) <= 1
+        deleteManualCopy(copy.id)
+        if (wasLast) onGone()
+    }
+
+    override fun deleteGame() = write {
+        deleteGame(id)
+        onGone()
+    }
+}

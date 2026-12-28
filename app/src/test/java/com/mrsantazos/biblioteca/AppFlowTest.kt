@@ -1,0 +1,47 @@
+package com.mrsantazos.biblioteca
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider.getApplicationContext
+import androidx.work.testing.WorkManagerTestInitHelper
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Arranca la aplicación entera, con su base de datos y su navegación. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "es-w393dp-h852dp-xxhdpi")
+class AppFlowTest {
+    // Robolectric no ejecuta el inicializador de WorkManager; tiene que estar listo antes que la actividad.
+    @get:Rule(order = 0) val workManager = object : ExternalResource() {
+        override fun before() = WorkManagerTestInitHelper.initializeTestWorkManager(getApplicationContext())
+    }
+
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun `alta de un juego fisico y completarlo`() {
+        compose.waitUntilAtLeastOneExists(hasText("Añadir un juego"), 10_000)
+        compose.onNodeWithText("Añadir un juego").performClick()
+        compose.onNodeWithText("Título").performTextInput("Okami")
+        compose.onNodeWithText("PS2").performScrollTo().performClick()
+        compose.onNodeWithText("Añadir").performScrollTo().performClick()
+
+        compose.waitUntilAtLeastOneExists(hasText("Físico · PS2"), 10_000)
+        compose.onNodeWithText("Completado").performClick()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("1 juego, 1 completado"), 10_000)
+
+        compose.onNodeWithText("Cuentas").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Buscar las notas que faltan"), 10_000)
+    }
+}
