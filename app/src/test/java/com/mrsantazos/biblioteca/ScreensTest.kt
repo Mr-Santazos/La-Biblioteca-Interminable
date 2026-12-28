@@ -181,11 +181,14 @@ class ScreensTest {
     @Test fun `la biblioteca busca y filtra repetidos`() {
         showLibrary(dark = true)
         capture("biblioteca")
+        compose.onAllNodesWithText("resultado", substring = true).assertCountEquals(0)
         compose.onNodeWithText("Repetidos (3)").performClick()
+        compose.onNodeWithText("3 resultados").assertExists()
         compose.onAllNodesWithText("Okami").assertCountEquals(0)
         compose.onNode(hasText("Steam, Epic, Físico · Switch")).assertExists()
         capture("repetidos")
         compose.onNodeWithText("Buscar en tus bibliotecas").performTextInput("witcher")
+        compose.onNodeWithText("1 resultado").assertExists()
         compose.onNodeWithText("The Witcher 3: Wild Hunt").assertExists()
         compose.onAllNodesWithText("Control").assertCountEquals(0)
     }

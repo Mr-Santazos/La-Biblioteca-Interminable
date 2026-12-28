@@ -59,6 +59,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -280,6 +282,14 @@ private fun Header(
                 label = { Text("Ocultos (${state.hidden})") },
             )
         }
+    }
+    // Sin resultados ya lo dice el aviso del centro.
+    if (filter.isActive && state.games.isNotEmpty()) {
+        Text(
+            counted(state.games.size, "resultado"),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
