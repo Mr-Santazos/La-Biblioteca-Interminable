@@ -48,8 +48,16 @@ data class StoreLibrary(val games: List<ExternalGame>, val ownedIds: Set<String>
 /** La sesión ya no vale y hay que volver a iniciarla. */
 class LoginRequiredException(message: String) : IOException(message)
 
-/** @property body principio de la respuesta, por si la tienda explica en ella el motivo. */
-class HttpStatusException(val code: Int, host: String, val body: String = "") : IOException("$host respondió con un error $code")
+/**
+ * @property body principio de la respuesta, por si la tienda explica en ella el motivo.
+ * @property retryAfterSeconds cuánto pide esperar la web antes de volver a preguntar.
+ */
+class HttpStatusException(
+    val code: Int,
+    host: String,
+    val body: String = "",
+    val retryAfterSeconds: Long? = null,
+) : IOException("$host respondió con un error $code")
 
 /** La tienda ha contestado algo que no se entiende o que impide sincronizar. */
 class StoreException(message: String) : IOException(message)
@@ -99,7 +107,12 @@ internal val json = Json {
 internal suspend fun OkHttpClient.fetchText(request: Request): String = runInterruptible(Dispatchers.IO) {
     newCall(request).execute().use { response ->
         if (!response.isSuccessful) {
-            throw HttpStatusException(response.code, request.url.host, response.peekBody(2_000).string())
+            throw HttpStatusException(
+                response.code,
+                request.url.host,
+                response.peekBody(2_000).string(),
+                response.header("Retry-After")?.trim()?.toLongOrNull(),
+            )
         }
         response.body.string()
     }

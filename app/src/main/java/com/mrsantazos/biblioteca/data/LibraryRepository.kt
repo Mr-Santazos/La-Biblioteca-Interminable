@@ -233,7 +233,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     /** Hasta la 0.2.10 Wikipedia rechazaba a la aplicación: se repite lo que pudo quedarse sin encontrar. */
     suspend fun retryAfterWikipediaFix() = db.withTransaction {
-        dao.retryMissingInfo()
+        dao.retryGamesWithoutInfo()
         dao.recheckWikipediaCovers()
     }
 

@@ -6,6 +6,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -26,6 +28,8 @@ class SourceHealth(
 
     private val failures = ConcurrentHashMap<String, Int>()
     private val paused = ConcurrentHashMap<String, Paused>()
+    private val wikipediaLock = Mutex()
+    private var nextWikipedia = 0L
     private val _problems = MutableStateFlow<Map<String, String>>(emptyMap())
 
     /** El motivo por el que falla cada web. */
@@ -37,8 +41,18 @@ class SourceHealth(
         paused.clear()
     }
 
-    fun rest(source: String, offline: Boolean = false) {
-        paused[source] = Paused(now() + REST_MILLIS, offline)
+    fun rest(source: String, offline: Boolean = false, millis: Long = REST_MILLIS) {
+        paused[source] = Paused(now() + millis, offline)
+    }
+
+    /**
+     * Espera el turno para consultar Wikipedia. Admite unos cientos de consultas por hora y ninguna a la vez,
+     * así que se hacen 360 como mucho.
+     */
+    suspend fun wikipediaTurn() = wikipediaLock.withLock {
+        val wait = nextWikipedia - now()
+        if (wait > 0) pause(wait)
+        nextWikipedia = now() + WIKIPEDIA_INTERVAL
     }
 
     /** Lo que contesta la web, o nulo si no tiene nada. Si falla, lo intenta otra vez antes de lanzar la excepción. */
@@ -59,8 +73,13 @@ class SourceHealth(
                 }
                 _problems.update { it + (source to "error ${e.code}") }
                 if (refused && source == STEAM) throw SteamBusyException()
+                val wait = (e.retryAfterSeconds ?: 60) * 1_000
+                if (e.code == 429 && attempt == 0 && wait <= MAX_WAIT) {
+                    pause(wait)
+                    return@repeat
+                }
                 if (refused) {
-                    rest(source)
+                    rest(source, millis = maxOf(wait, REST_MILLIS))
                     throw SourceFailedException(source, offline = false)
                 }
                 if (attempt == ATTEMPTS - 1) failed(source, offline = false)
@@ -90,5 +109,7 @@ class SourceHealth(
         private const val ATTEMPTS = 2
         private const val MAX_FAILURES = 3
         private const val REST_MILLIS = 10 * 60_000L
+        private const val MAX_WAIT = 5 * 60_000L
+        private const val WIKIPEDIA_INTERVAL = 10_000L
     }
 }

@@ -98,6 +98,7 @@ class GameInfoClient(
 
     private suspend fun wikipediaInfo(title: String): FoundInfo? {
         val wanted = TitleNormalizer.normalize(title)
+        health.wikipediaTurn()
         val pages = get("${wikipediaUrl("en")}/w/api.php") {
             addQueryParameter("action", "query")
             addQueryParameter("format", "json")
@@ -133,6 +134,7 @@ class GameInfoClient(
     }
 
     private suspend fun spanishExtract(title: String): Pair<String, String>? {
+        health.wikipediaTurn()
         val page = get("${wikipediaUrl("es")}/w/api.php") {
             addQueryParameter("action", "query")
             addQueryParameter("format", "json")

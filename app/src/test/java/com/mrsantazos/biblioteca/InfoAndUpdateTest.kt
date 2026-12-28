@@ -6,7 +6,9 @@ import com.mrsantazos.biblioteca.info.GameInfoClient
 import com.mrsantazos.biblioteca.info.SourceFailedException
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.info.SteamBusyException
+import com.mrsantazos.biblioteca.info.getPublic
 import com.mrsantazos.biblioteca.info.userAgentFor
+import com.mrsantazos.biblioteca.stores.HttpStatusException
 import com.mrsantazos.biblioteca.stores.StoreException
 import com.mrsantazos.biblioteca.update.UpdateClient
 import kotlinx.coroutines.runBlocking
@@ -145,6 +147,34 @@ class InfoAndUpdateTest {
         assertNull(info.find("Bloodborne", null))
         server.on("/api/storesearch/") { MockResponse(code = 500) }
         assertThrows(SourceFailedException::class.java) { runBlocking { info.find("Bloodborne", null) } }
+    }
+
+    @Test fun `con Wikipedia se guarda el turno y se espera lo que pida`() = runBlocking {
+        var clock = 0L
+        val pauses = mutableListOf<Long>()
+        val health = SourceHealth({ clock }) { pauses += it; clock += it }
+        repeat(3) { health.wikipediaTurn() }
+        assertEquals(listOf(10_000L, 10_000L), pauses)
+
+        pauses.clear()
+        var asked = 0
+        server.on("/w") { MockResponse.Builder().code(429).addHeader("Retry-After", "90").build() }
+        val answer = health.ask(SourceHealth.WIKIPEDIA) {
+            if (asked++ == 0) http.getPublic("${server.url}/w") {}
+            "ya"
+        }
+        assertEquals("ya", answer)
+        assertTrue(90_000L in pauses)
+
+        // Si insiste, se la deja descansar el tiempo que pida.
+        repeat(2) {
+            assertThrows(SourceFailedException::class.java) {
+                runBlocking { health.ask(SourceHealth.WIKIPEDIA) { asked++; throw HttpStatusException(429, "x", retryAfterSeconds = 3_600) } }
+            }
+        }
+        assertEquals(3, asked)
+        clock += 3_600_000
+        assertEquals("ya", health.ask(SourceHealth.WIKIPEDIA) { "ya" })
     }
 
     @Test fun `el contacto solo se da a Wikipedia`() {

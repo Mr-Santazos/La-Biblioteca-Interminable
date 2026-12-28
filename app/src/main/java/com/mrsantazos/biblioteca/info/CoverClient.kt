@@ -42,19 +42,29 @@ class CoverClient(
      * Las webs que fallan se saltan. Solo lanza una excepción si no ha contestado ninguna.
      */
     suspend fun find(title: String): String? {
+        val variants = TitleNormalizer.searchVariants(title)
+        val wanted = variants.map(TitleNormalizer::normalize)
         var answered = false
         var failure: SourceFailedException? = null
-        for (variant in TitleNormalizer.searchVariants(title)) {
-            val wanted = TitleNormalizer.normalize(variant)
-            for ((name, search) in sources) {
-                try {
-                    val options = health.ask(name) { search(variant) }.orEmpty()
-                    answered = true
-                    options.find { TitleNormalizer.normalize(it.title) == wanted }?.let { return it.url }
-                } catch (e: SourceFailedException) {
-                    failure = e
-                }
+        suspend fun ask(name: String, titles: List<String>, search: suspend () -> List<CoverOption>): String? = try {
+            val options = health.ask(name, search).orEmpty()
+            answered = true
+            options.find { TitleNormalizer.normalize(it.title) in titles }?.url
+        } catch (e: SourceFailedException) {
+            failure = e
+            null
+        }
+        for ((variant, exact) in variants.zip(wanted)) {
+            for ((name, search) in sources - SourceHealth.WIKIPEDIA) {
+                ask(name, listOf(exact)) { search(variant) }?.let { return it }
             }
+        }
+        // La última y con una sola consulta, porque es la que menos admite.
+        variants.lastOrNull()?.let { shortest ->
+            ask(SourceHealth.WIKIPEDIA, wanted) {
+                health.wikipediaTurn()
+                wikipedia(shortest)
+            }?.let { return it }
         }
         if (!answered) failure?.let { throw it }
         return null

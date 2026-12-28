@@ -2,11 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
-## 0.2.11
+## 0.2.12
 
 Vuelve a encontrar carátulas y fichas en Wikipedia.
 
 - La aplicación se identifica ante Wikipedia con el enlace a este repositorio, como pide a todas las aplicaciones.
+- Consulta Wikipedia sin prisa, como mucho 360 veces por hora, y espera si le pide ir más despacio.
 - Al actualizar, repasa sola los juegos que se quedaron sin carátula o sin ficha.
 
 ## 0.2.10
