@@ -21,7 +21,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -122,17 +121,17 @@ fun WishScreen(
             },
         )
     }
-    Scaffold(bottomBar = bottomBar) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Lista de deseos", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+    NeonScaffold(
+        topBar = {
+            NeonTopBar("Lista de deseos") {
                 TextButton(onClick = onRefresh, enabled = !refreshing) {
                     Text(if (refreshing) "Actualizando…" else "Actualizar")
                 }
             }
+        },
+        bottomBar = bottomBar,
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
             if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),

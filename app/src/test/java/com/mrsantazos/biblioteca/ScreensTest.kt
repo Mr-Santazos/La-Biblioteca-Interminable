@@ -744,7 +744,7 @@ class ScreensTest {
             Account(Store.EPIC, "Daniel", System.currentTimeMillis() - 600_000),
         )
         show {
-            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), InfoProgress(258, 345, InfoWork.Queued), mapOf("Wikipedia" to "error 403"), false, {}, {}, {}, {}, {}, {}, {}, missing = 57)
+            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), InfoProgress(258, 345, InfoWork.Queued), mapOf("Wikipedia" to "error 403"), false, {}, {}, {}, {}, {}, {}, missing = 57) { HomeBar(HomeTab.ACCOUNTS) {} }
         }
         compose.onNodeWithText("Renovar").assertExists()
         capture("cuentas")

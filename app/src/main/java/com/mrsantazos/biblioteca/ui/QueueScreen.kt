@@ -25,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,18 +71,16 @@ fun QueueScreen(
     val sorted = remember(games, order) { order.sort(games) }
     val list = rememberLazyListState()
     BackToTopWhenChanged(order) { list.scrollToItem(0) }
-    Scaffold(bottomBar = bottomBar) { padding ->
+    NeonScaffold(topBar = { NeonTopBar("Próximos juegos") }, bottomBar = bottomBar) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
-                Text("Próximos juegos", style = MaterialTheme.typography.titleLarge)
-                val minutes = games.sumOf { it.game.durationMain ?: 0 }
-                if (minutes > 0) {
-                    Text(
-                        "Unas ${formatDuration(minutes)} de historia en total",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            val minutes = games.sumOf { it.game.durationMain ?: 0 }
+            if (minutes > 0) {
+                Text(
+                    "Unas ${formatDuration(minutes)} de historia en total",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
             if (games.isEmpty()) {
                 Text(

@@ -13,65 +13,72 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mrsantazos.biblioteca.R
 
 // El ámbar (tertiary) se reserva para los juegos repetidos: así saltan a la vista.
 private val Dark = darkColorScheme(
-    primary = Color(0xFF8CC9D6),
-    onPrimary = Color(0xFF07323C),
-    primaryContainer = Color(0xFF1D4A56),
-    onPrimaryContainer = Color(0xFFCBEAF1),
-    secondaryContainer = Color(0xFF24505C),
-    onSecondaryContainer = Color(0xFFD5EDF2),
-    tertiary = Color(0xFFE3A93C),
+    primary = Color(0xFF5CD6FF),
+    onPrimary = Color(0xFF00293A),
+    primaryContainer = Color(0xFFC2187A),
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = Color(0xFFFF5CB4),
+    onSecondary = Color(0xFF3D0024),
+    secondaryContainer = Color(0xFF55208F),
+    onSecondaryContainer = Color(0xFFFFE3F4),
+    tertiary = Color(0xFFFFC23D),
     onTertiary = Color(0xFF2C1D00),
     tertiaryContainer = Color(0xFF4A3608),
-    onTertiaryContainer = Color(0xFFFBE0A9),
-    background = Color(0xFF101B22),
-    onBackground = Color(0xFFF0E9DB),
-    surface = Color(0xFF101B22),
-    onSurface = Color(0xFFF0E9DB),
-    surfaceVariant = Color(0xFF22323B),
-    onSurfaceVariant = Color(0xFFB4C0C4),
-    surfaceContainerLow = Color(0xFF16242C),
-    surfaceContainer = Color(0xFF1A2932),
-    surfaceContainerHigh = Color(0xFF22323B),
-    surfaceContainerHighest = Color(0xFF2B3C46),
-    outline = Color(0xFF7C8B91),
-    outlineVariant = Color(0xFF354650),
+    onTertiaryContainer = Color(0xFFFFE4AE),
+    error = Color(0xFFFF8A80),
+    onError = Color(0xFF4A0005),
+    background = Color(0xFF0A0B0F),
+    onBackground = Color(0xFFF4F0FF),
+    surface = Color(0xFF0A0B0F),
+    onSurface = Color(0xFFF4F0FF),
+    surfaceVariant = Color(0xFF261C3D),
+    onSurfaceVariant = Color(0xFFBDB4D4),
+    surfaceContainerLow = Color(0xFF120F1C),
+    surfaceContainer = Color(0xFF171226),
+    surfaceContainerHigh = Color(0xFF201934),
+    surfaceContainerHighest = Color(0xFF2B2145),
+    outline = Color(0xFF8A7DAB),
+    outlineVariant = Color(0xFF43306B),
 )
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF1C5F6E),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFC8E6ED),
-    onPrimaryContainer = Color(0xFF06343F),
-    secondaryContainer = Color(0xFFCFE5EA),
-    onSecondaryContainer = Color(0xFF0F3A45),
+    primary = Color(0xFF6A22B8),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD01B84),
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = Color(0xFFC2187A),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE9D7FF),
+    onSecondaryContainer = Color(0xFF35106B),
     tertiary = Color(0xFF8A5A00),
-    onTertiary = Color.White,
+    onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFFFE1A8),
     onTertiaryContainer = Color(0xFF3A2600),
-    background = Color(0xFFF5F6F4),
-    onBackground = Color(0xFF17252C),
-    surface = Color(0xFFF5F6F4),
-    onSurface = Color(0xFF17252C),
-    surfaceVariant = Color(0xFFDDE4E5),
-    onSurfaceVariant = Color(0xFF47575E),
-    surfaceContainerLow = Color(0xFFEEF1F0),
-    surfaceContainer = Color(0xFFE8ECEC),
-    surfaceContainerHigh = Color(0xFFE1E7E7),
-    surfaceContainerHighest = Color(0xFFD9E0E1),
-    outline = Color(0xFF6E7D83),
-    outlineVariant = Color(0xFFC2CCCF),
+    background = Color(0xFFFAF7FF),
+    onBackground = Color(0xFF1D1430),
+    surface = Color(0xFFFAF7FF),
+    onSurface = Color(0xFF1D1430),
+    surfaceVariant = Color(0xFFE8E0F4),
+    onSurfaceVariant = Color(0xFF564A6E),
+    surfaceContainerLow = Color(0xFFF5F0FC),
+    surfaceContainer = Color(0xFFF1EAFB),
+    surfaceContainerHigh = Color(0xFFEBE2F8),
+    surfaceContainerHighest = Color(0xFFE3D8F3),
+    outline = Color(0xFF7D6F98),
+    outlineVariant = Color(0xFFD3C4EA),
 )
 
-/** Para los títulos y el logo. Licencia en licenses/YoungSerif-OFL.txt. */
-internal val TitleFont = FontFamily(Font(R.font.young_serif))
+/** La letra del logo, también para los títulos. Licencia en licenses/RacingSansOne-OFL.txt. */
+internal val TitleFont = FontFamily(Font(R.font.racing_sans_one))
 
 private val base = Typography()
-/** Para las cifras, porque las de [TitleFont] tienen alturas distintas. */
-internal val NumberStyle = base.titleLarge.copy(fontWeight = FontWeight.Bold)
+/** Para las cifras. */
+internal val NumberStyle = base.titleLarge.copy(fontFamily = TitleFont, fontSize = 24.sp)
 
 private val Type = base.copy(
     headlineMedium = base.headlineMedium.copy(fontFamily = TitleFont),

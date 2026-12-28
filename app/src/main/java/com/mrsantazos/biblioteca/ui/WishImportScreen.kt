@@ -13,18 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,24 +32,17 @@ import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import kotlinx.serialization.json.Json
 
 /** La web de Instant Gaming: el usuario entra, ve su lista y la importa. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WishImportScreen(parse: (String) -> List<Wish>, onImport: (List<Wish>) -> Unit, onBack: () -> Unit) {
     var windows by remember { mutableStateOf<WebWindows?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<Wish>?>(null) }
     BackHandler(canGoBack) { windows?.goBack() }
-    Scaffold(
+    NeonScaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Instant Gaming") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                },
-                actions = {
-                    TextButton(onClick = { windows?.open(InstantGamingClient.WISHLIST_URL) }) { Text("Ir a mi lista") }
-                },
-            )
+            NeonTopBar("Instant Gaming", onBack) {
+                TextButton(onClick = { windows?.open(InstantGamingClient.WISHLIST_URL) }) { Text("Ir a mi lista") }
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).imePadding().fillMaxSize()) {

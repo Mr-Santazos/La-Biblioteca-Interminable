@@ -19,20 +19,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +50,6 @@ data class LoginState(val working: Boolean = false, val error: String? = null)
  *
  * @param webLogin nulo si la tienda solo admite una clave.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     store: Store,
@@ -70,19 +62,13 @@ fun LoginScreen(
 ) {
     val hasAlternative = webLogin != null && (store == Store.STEAM || store in pasteable)
     var manual by rememberSaveable { mutableStateOf(webLogin == null) }
-    Scaffold(
+    NeonScaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Enlazar ${store.label}") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                },
-                actions = {
-                    if (hasAlternative) {
-                        TextButton(onClick = { manual = !manual }) { Text(if (manual) "Usar la web" else "Otra forma") }
-                    }
-                },
-            )
+            NeonTopBar("Enlazar ${store.label}", onBack) {
+                if (hasAlternative) {
+                    TextButton(onClick = { manual = !manual }) { Text(if (manual) "Usar la web" else "Otra forma") }
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).imePadding().fillMaxSize()) {

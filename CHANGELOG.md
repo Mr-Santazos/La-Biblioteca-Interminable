@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.9.0
+
+Toda la aplicación con el estilo de videoclub, y las cuentas en la barra de abajo.
+
+- Colores de neón, cuadrícula de fondo y títulos con las letras del logo en todas las pantallas, en modo oscuro y claro.
+- «Cuentas» es ahora una pestaña. En su sitio hay una consola con montones de cartuchos.
+
 ## 0.8.0
 
 Logo e icono nuevos, con aire de videoclub de los 80 y 90.

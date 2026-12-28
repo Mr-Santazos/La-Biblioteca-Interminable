@@ -49,7 +49,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -131,7 +130,7 @@ fun GameScreen(
     // Si sus copias ya se han separado una a una, no queda nada que desunir.
     val undoable = merges.filter { it.copiesIn(item).isNotEmpty() }
     var dialog by rememberSaveable { mutableStateOf<GameDialog?>(null) }
-    Scaffold(
+    NeonScaffold(
         topBar = {
             TopAppBar(
                 title = {},

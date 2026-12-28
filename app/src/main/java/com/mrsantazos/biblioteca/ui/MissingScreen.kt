@@ -17,17 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,20 +35,14 @@ import com.mrsantazos.biblioteca.data.MissingKind
 import com.mrsantazos.biblioteca.data.counts
 
 /** Lo que no ha aparecido en ninguna web, para ponerlo a mano o buscarlo otra vez. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MissingScreen(missing: List<MissingInfo>, onOpenGame: (Long) -> Unit, onRetry: () -> Unit, onBack: () -> Unit) {
     var kind by rememberSaveable { mutableStateOf<MissingKind?>(null) }
     val list = rememberLazyListState()
     BackToTopWhenChanged(kind.toString()) { list.scrollToItem(0) }
-    Scaffold(
+    NeonScaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Sin encontrar") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                },
-            )
+            NeonTopBar("Sin encontrar", onBack)
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {

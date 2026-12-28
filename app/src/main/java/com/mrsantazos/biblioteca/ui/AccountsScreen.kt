@@ -8,21 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +28,6 @@ import com.mrsantazos.biblioteca.data.Account
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.sync.InfoProgress
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsScreen(
     accounts: List<Account>,
@@ -49,21 +41,15 @@ fun AccountsScreen(
     onContinueDownload: () -> Unit,
     onRetryInfo: () -> Unit,
     onReviewMerges: () -> Unit,
-    onBack: () -> Unit,
     /** Juegos con algo que no se ha encontrado. */
     missing: Int = 0,
     onMissing: () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
 ) {
     var unlinking by rememberSaveable { mutableStateOf<Store?>(null) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Cuentas") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                },
-            )
-        },
+    NeonScaffold(
+        topBar = { NeonTopBar("Cuentas") },
+        bottomBar = bottomBar,
     ) { padding ->
         Column(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),

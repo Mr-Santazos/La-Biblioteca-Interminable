@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -109,7 +107,7 @@ fun LibraryScreen(
     val atTop by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 } }
     // Con el filtro de los juegos que ya se ven: si no, se movería la lista anterior.
     BackToTopWhenChanged(state.filter) { grid.scrollToItem(0) }
-    Scaffold(
+    NeonScaffold(
         bottomBar = bottomBar,
         floatingActionButton = {
             if (state.total > 0) {
@@ -124,7 +122,7 @@ fun LibraryScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
-            Header(padding.calculateTopPadding(), state, filter, onFilter, onAccounts)
+            Header(padding.calculateTopPadding(), state, filter, onFilter)
             UpdateBanner(update, onUpdate)
             download?.let { InfoBanner(it, onContinueDownload, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (suggestions > 0) {
@@ -273,16 +271,8 @@ private fun Header(
     state: LibraryState,
     filter: LibraryFilter,
     onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
-    onAccounts: () -> Unit,
 ) {
-    Logo(top) {
-        TextButton(
-            onClick = onAccounts,
-            // El cartel es oscuro en los dos modos.
-            colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF8CC9D6)),
-            modifier = Modifier.padding(end = 8.dp),
-        ) { Text("Cuentas", maxLines = 1) }
-    }
+    Logo(top)
     if (state.total > 0) Counts(state)
     if (state.total == 0) return
 
@@ -463,7 +453,7 @@ private fun GameCard(
         Surface(
             shape = CoverShape,
             shadowElevation = 6.dp,
-            border = if (game.queuePosition != null) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
+            border = if (game.queuePosition != null) BorderStroke(3.dp, MaterialTheme.colorScheme.secondary) else null,
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
         ) {
             Box {

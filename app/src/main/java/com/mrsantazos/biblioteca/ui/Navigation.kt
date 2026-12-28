@@ -55,7 +55,6 @@ import kotlinx.serialization.Serializable
 // No pueden ser privadas: la navegación las lee por reflexión y la aplicación se cerraría al abrirse.
 @Serializable internal object LibraryRoute
 @Serializable internal object AddRoute
-@Serializable internal object AccountsRoute
 @Serializable internal object SameGamesRoute
 @Serializable internal object WishImportRoute
 @Serializable internal data class WishRoute(val source: String, val externalId: String)
@@ -114,7 +113,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                         onOpenGame = { nav.navigate(GameRoute(it)) },
                         onHide = library::setHidden,
                         onAdd = { nav.navigate(AddRoute) },
-                        onAccounts = { nav.navigate(AccountsRoute) },
+                        onAccounts = { tab = HomeTab.ACCOUNTS },
                         download = download,
                         onContinueDownload = continueDownload,
                         onQueue = library::setQueued,
@@ -146,6 +145,29 @@ fun BibliotecaNavigation(container: AppContainer) {
                         onImport = { nav.navigate(WishImportRoute) },
                         bottomBar = bar,
                     )
+                    HomeTab.ACCOUNTS -> {
+                    val accounts by repository.accounts.collectAsStateWithLifecycle(emptyList())
+                    val failingSources by container.sourceHealth.problems.collectAsStateWithLifecycle()
+                    val counts by remember {
+                        repository.games.map { all -> all.flatMap { it.copies }.groupingBy(Copy::store).eachCount() }
+                    }.collectAsStateWithLifecycle(emptyMap())
+                    AccountsScreen(
+                        accounts = accounts,
+                        gameCounts = counts,
+                        download = download,
+                        failingSources = failingSources,
+                        syncing = syncing,
+                        onLogin = { nav.navigate(LoginRoute(it.name)) },
+                        onUnlink = { store -> writes.launch { container.storeSync.unlink(store) } },
+                        onSync = container.scheduler::syncNow,
+                        onContinueDownload = continueDownload,
+                        onReviewMerges = { nav.navigate(SameGamesRoute) },
+                        onRetryInfo = retryInfo,
+                        missing = missing.size,
+                        onMissing = { nav.navigate(MissingRoute) },
+                        bottomBar = bar,
+                    )
+                    }
                 }
             }
         }
@@ -276,29 +298,6 @@ fun BibliotecaNavigation(container: AppContainer) {
                         ids.singleOrNull()?.let { nav.navigate(GameRoute(it)) }
                     }
                 },
-                onBack = { nav.popBackStack() },
-            )
-        }
-        composable<AccountsRoute> {
-            val accounts by repository.accounts.collectAsStateWithLifecycle(emptyList())
-            val failingSources by container.sourceHealth.problems.collectAsStateWithLifecycle()
-            val counts by remember {
-                repository.games.map { all -> all.flatMap { it.copies }.groupingBy(Copy::store).eachCount() }
-            }.collectAsStateWithLifecycle(emptyMap())
-            AccountsScreen(
-                accounts = accounts,
-                gameCounts = counts,
-                download = download,
-                failingSources = failingSources,
-                syncing = syncing,
-                onLogin = { nav.navigate(LoginRoute(it.name)) },
-                onUnlink = { store -> writes.launch { container.storeSync.unlink(store) } },
-                onSync = container.scheduler::syncNow,
-                onContinueDownload = continueDownload,
-                onReviewMerges = { nav.navigate(SameGamesRoute) },
-                onRetryInfo = retryInfo,
-                missing = missing.size,
-                onMissing = { nav.navigate(MissingRoute) },
                 onBack = { nav.popBackStack() },
             )
         }

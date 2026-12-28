@@ -1,6 +1,7 @@
 package com.mrsantazos.biblioteca.ui
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,8 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +65,7 @@ internal val CoverShape = RoundedCornerShape(10.dp)
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
     color = MaterialTheme.colorScheme.surfaceContainer,
     shape = RoundedCornerShape(20.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = modifier.fillMaxWidth(),
 ) { Column(Modifier.padding(16.dp), content = content) }
 
@@ -70,10 +74,15 @@ internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnSco
 internal fun Backdrop(game: Game, scroll: ScrollState) {
     val background = MaterialTheme.colorScheme.background
     Box(
-        Modifier.fillMaxWidth().height(340.dp).graphicsLayer { translationY = -scroll.value.toFloat() }
+        Modifier.fillMaxWidth().height(340.dp).graphicsLayer {
+            translationY = -scroll.value.toFloat()
+            compositingStrategy = CompositingStrategy.Offscreen
+        }
             .drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(listOf(background.copy(alpha = 0.55f), background)))
+                drawRect(background.copy(alpha = 0.55f))
+                // Se va borrando hacia abajo, para que asome la cuadrícula del fondo.
+                drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent)), blendMode = BlendMode.DstIn)
             },
     ) {
         // Antes de Android 12 no se puede desenfocar: se deja más apagada.
@@ -114,7 +123,7 @@ fun Cover(game: Game, modifier: Modifier = Modifier) {
 private fun TitleCover(title: String) {
     val color = spineColor(title)
     BoxWithConstraints(Modifier.fillMaxSize().background(color)) {
-        val fontSize = (maxWidth.value / 8).coerceIn(11f, 22f).sp
+        val fontSize = (maxWidth.value / 8).coerceIn(8f, 22f).sp
         Box(Modifier.fillMaxHeight().width(maxWidth / 18).background(Color.Black.copy(alpha = 0.22f)))
         Text(
             title,

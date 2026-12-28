@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,7 +57,7 @@ fun WishGameScreen(
     onOpenGame: (Long) -> Unit,
     onBack: () -> Unit,
 ) {
-    Scaffold(
+    NeonScaffold(
         topBar = {
             TopAppBar(
                 title = {},

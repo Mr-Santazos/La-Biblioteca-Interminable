@@ -10,18 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +31,7 @@ private val consoles = listOf(
 )
 
 /** Alta a mano. Con un título por línea se pueden añadir varios de golpe. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddGameScreen(onAdd: (titles: List<String>, store: Store, platform: String) -> Unit, onBack: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -46,14 +39,9 @@ fun AddGameScreen(onAdd: (titles: List<String>, store: Store, platform: String) 
     var platform by rememberSaveable { mutableStateOf("") }
     val titles = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-    Scaffold(
+    NeonScaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Añadir juego") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
-                },
-            )
+            NeonTopBar("Añadir juego", onBack)
         },
     ) { padding ->
         Column(
