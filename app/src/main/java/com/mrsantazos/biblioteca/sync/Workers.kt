@@ -15,7 +15,9 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import com.mrsantazos.biblioteca.BibliotecaApp
+import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.coverCandidates
+import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.stores.HttpStatusException
 import com.mrsantazos.biblioteca.stores.StoreException
 import kotlinx.coroutines.delay
@@ -36,37 +38,51 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
  * Descarga carátulas y fichas, despacio: Steam corta a partir de unas 200 consultas cada 5 minutos.
  */
 class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    private val container get() = (applicationContext as BibliotecaApp).container
+
     override suspend fun doWork(): Result {
-        val container = (applicationContext as BibliotecaApp).container
         // Android detiene los trabajos a los 10 minutos; se para antes y se continúa luego.
         val deadline = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(8)
         while (System.currentTimeMillis() < deadline) {
             val game = container.repository.nextWithoutInfo() ?: return Result.success()
             try {
-                val found = container.gameInfo.find(game.title, game.steamAppId)
-                container.repository.setFoundInfo(game.id, found)
-                downloadCover(game.id)
-            } catch (e: HttpStatusException) {
-                if (e.code == 429 || e.code == 403 || e.code >= 500) return Result.retry()
-                // Un error propio de este juego no debe bloquear a los demás.
-                container.repository.setFoundInfo(game.id, null)
-            } catch (e: StoreException) {
-                container.repository.setFoundInfo(game.id, null)
+                if (game.infoCheckedAt == null) {
+                    container.repository.setFoundInfo(game.id, info(game))
+                    delay(if (game.steamAppId == null) 3_200 else 1_600)
+                }
+                checkCover(game.id)
             } catch (e: IOException) {
                 return Result.retry()
             }
-            delay(if (game.steamAppId == null) 3_200 else 1_600)
         }
         return Result.retry()
     }
 
-    /** Deja la carátula guardada en el móvil para que se vea también sin conexión. */
-    private suspend fun downloadCover(gameId: Long) {
-        val game = (applicationContext as BibliotecaApp).container.repository.currentGame(gameId) ?: return
-        val loader = SingletonImageLoader.get(applicationContext)
-        for (url in coverCandidates(game)) {
-            if (loader.execute(ImageRequest.Builder(applicationContext).data(url).build()) is SuccessResult) return
+    /** Nulo si no se ha encontrado. Lanza una excepción si hay que volver a intentarlo más tarde. */
+    private suspend fun info(game: Game): FoundInfo? = try {
+        container.gameInfo.find(game.title, game.steamAppId)
+    } catch (e: HttpStatusException) {
+        if (e.code == 429 || e.code == 403 || e.code >= 500) throw e
+        // Un error propio de este juego no debe bloquear a los demás.
+        null
+    } catch (e: StoreException) {
+        null
+    }
+
+    /** Deja la carátula guardada en el móvil para verla sin conexión. Si no hay o no se descarga, busca otra. */
+    private suspend fun checkCover(gameId: Long) {
+        val game = container.repository.currentGame(gameId) ?: return
+        val other = if (coverCandidates(game).any { download(it) }) {
+            null
+        } else {
+            container.covers.find(game.title)?.also { download(it) }.also { delay(1_600) }
         }
+        container.repository.setCheckedCover(gameId, other)
+    }
+
+    private suspend fun download(url: String): Boolean {
+        val request = ImageRequest.Builder(applicationContext).data(url).build()
+        return SingletonImageLoader.get(applicationContext).execute(request) is SuccessResult
     }
 }
 

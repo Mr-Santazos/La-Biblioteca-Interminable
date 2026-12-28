@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.7
+
+Encuentra más carátulas, deja elegirlas a mano y permite desunir juegos.
+
+- Busca carátulas también en GOG y Nintendo, y aunque la tienda añada la edición o la plataforma al título.
+- En el menú de cada ficha: «Cambiar la carátula» y «Desunir».
+
 ## 0.2.6
 
 Oculta un juego manteniendo pulsada su carátula y corrige el bucle de PlayStation.

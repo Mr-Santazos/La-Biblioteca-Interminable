@@ -16,6 +16,7 @@ import com.mrsantazos.biblioteca.AppContainer
 import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.LibraryRepository
+import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.sync.readableMessage
 import kotlinx.coroutines.CoroutineScope
@@ -67,12 +68,13 @@ fun BibliotecaNavigation(container: AppContainer) {
             val others by remember(id) {
                 repository.games.map { all -> all.map(GameWithCopies::game).filter { it.id != id } }
             }.collectAsStateWithLifecycle(emptyList())
+            val merges by remember(id) { repository.merges(id) }.collectAsStateWithLifecycle(emptyList())
             val actions = remember(id) {
-                RepositoryGameActions(id, repository, onGone = { nav.popBackStack(LibraryRoute, false) }) { other ->
+                RepositoryGameActions(id, container, onGone = { nav.popBackStack(LibraryRoute, false) }) { other ->
                     nav.navigate(GameRoute(other)) { popUpTo(LibraryRoute) }
                 }
             }
-            item?.let { GameScreen(it, info, others, actions, onBack = { nav.popBackStack() }) }
+            item?.let { GameScreen(it, info, others, merges, actions, onBack = { nav.popBackStack() }) }
         }
         composable<AddRoute> {
             AddGameScreen(
@@ -145,12 +147,12 @@ fun BibliotecaNavigation(container: AppContainer) {
 
 private class RepositoryGameActions(
     private val id: Long,
-    private val repository: LibraryRepository,
+    private val container: AppContainer,
     private val onGone: () -> Unit,
     private val onMerged: (Long) -> Unit,
 ) : GameActions {
     private fun write(block: suspend LibraryRepository.() -> Unit) {
-        writes.launch { repository.block() }
+        writes.launch { container.repository.block() }
     }
 
     override fun setPlayed(played: Boolean) = write { setPlayed(id, played) }
@@ -159,8 +161,27 @@ private class RepositoryGameActions(
     override fun setNotes(notes: String) = write { setNotes(id, notes) }
     override fun setMetacritic(score: Int?) = write { setMetacritic(id, score) }
     override fun setHidden(hidden: Boolean) = write { setHidden(id, hidden) }
-    override fun rename(title: String) = write { rename(id, title) }
-    override fun split(copy: Copy) = write { split(copy.id) }
+    override suspend fun findCovers(text: String) = container.covers.options(text)
+
+    override fun rename(title: String) = write {
+        rename(id, title)
+        container.scheduler.fetchInfo()
+    }
+
+    override fun split(copy: Copy) = write {
+        split(copy.id)
+        container.scheduler.fetchInfo()
+    }
+
+    override fun unmerge(merge: Merge) = write {
+        unmerge(merge.id)
+        container.scheduler.fetchInfo()
+    }
+
+    override fun chooseCover(url: String) = write {
+        chooseCover(id, url)
+        container.scheduler.fetchInfo()
+    }
 
     override fun mergeInto(other: Long) = write {
         merge(id, other)

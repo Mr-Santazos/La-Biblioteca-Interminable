@@ -1,6 +1,9 @@
 package com.mrsantazos.biblioteca
 
+import com.mrsantazos.biblioteca.data.TitleNormalizer
+import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.GameInfoClient
+import com.mrsantazos.biblioteca.stores.HttpStatusException
 import com.mrsantazos.biblioteca.stores.StoreException
 import com.mrsantazos.biblioteca.update.UpdateClient
 import kotlinx.coroutines.runBlocking
@@ -61,6 +64,48 @@ class InfoAndUpdateTest {
         assertEquals("Bloodborne es un videojuego", found.info!!.description)
         assertEquals("https://es/B", found.info.sourceUrl)
         assertNull(info.find("No existe", null))
+    }
+
+    private val covers get() = CoverClient(http, server.url, server.url, server.url, server.url, server.url)
+
+    @Test fun `la caratula se busca sin la edicion ni la plataforma`() = runBlocking {
+        server.on("/v1/catalog") {
+            val asked = it.url.queryParameter("query")
+            MockResponse(
+                body = if (asked == "like:control") {
+                    """{"products":[{"title":"Control Room","coverVertical":"https://img/no.jpg"},
+                        {"title":"Control","coverVertical":"https://img/c.jpg"}]}"""
+                } else {
+                    """{"products":[]}"""
+                },
+            )
+        }
+        // Steam, Nintendo y Wikipedia contestan 404: no impiden usar GOG.
+        assertEquals("https://img/c.jpg", covers.find("Control Ultimate Edition (PS5)"))
+        assertEquals("https://img/c.jpg", covers.find("Control for Xbox One"))
+        assertNull(covers.find("Alan Wake"))
+        server.on("/api/storesearch/") { MockResponse(code = 429) }
+        assertThrows(HttpStatusException::class.java) { runBlocking { covers.find("Alan Wake") } }
+        assertTrue(covers.options("Alan Wake").isEmpty())
+    }
+
+    @Test fun `para elegir caratula se ven las de todas las webs`() = runBlocking {
+        server.on("/api/storesearch/", """{"items":[{"type":"app","id":7,"name":"Zelda-like"},{"type":"app","id":8,"name":"Sin"}]}""")
+        server.on(
+            "/IStoreBrowseService/GetItems/v1/",
+            """{"response":{"store_items":[{"appid":7,"assets":{"asset_url_format":"steam/apps/7/${'$'}{FILENAME}",
+                "library_capsule":"a.jpg"}},{"appid":8,"assets":{}}]}}""",
+        )
+        server.on("/es/select", """{"response":{"docs":[{"title":"Zelda","image_url_sq_s":"//img/z.jpg"},{"title":"X"}]}}""")
+        val found = covers.options("Zelda")
+        assertEquals(listOf("Steam", "Nintendo"), found.map { it.source })
+        assertEquals("https://img/z.jpg", found.last().url)
+    }
+
+    @Test fun `variantes del titulo`() {
+        assertEquals(listOf("hades"), TitleNormalizer.searchVariants("Hades™"))
+        assertEquals("fifa 23", TitleNormalizer.searchVariants("FIFA 23 PS4 & PS5").last())
+        assertTrue(TitleNormalizer.searchVariants("PC").isNotEmpty())
     }
 
     private fun release(version: String, digest: String) = """{"tag_name":"v$version","body":"Novedades",

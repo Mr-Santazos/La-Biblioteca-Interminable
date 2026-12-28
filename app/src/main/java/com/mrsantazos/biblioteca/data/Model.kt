@@ -1,11 +1,13 @@
 package com.mrsantazos.biblioteca.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import kotlinx.serialization.Serializable
 
 /** De dónde sale una copia. Solo las que tienen [linkable] se sincronizan solas. */
 enum class Store(val label: String, val linkable: Boolean = false) {
@@ -27,6 +29,7 @@ enum class Store(val label: String, val linkable: Boolean = false) {
 }
 
 /** Un juego de la colección, con lo que el usuario opina de él. */
+@Serializable
 @Entity(tableName = "games", indices = [Index("normalizedTitle")])
 data class Game(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -45,6 +48,10 @@ data class Game(
     val infoCheckedAt: Long? = null,
     val notes: String = "",
     val hidden: Boolean = false,
+    /** La carátula la ha elegido el usuario: una búsqueda no la cambia. */
+    @ColumnInfo(defaultValue = "0") val coverChosen: Boolean = false,
+    /** Cuándo se comprobó que la carátula se puede descargar. Nulo significa pendiente. */
+    val coverCheckedAt: Long? = null,
 ) {
     val hasUserData get() = played || completed || rating > 0 || notes.isNotBlank()
 }
@@ -118,6 +125,24 @@ data class GameWithCopies(
     val isDuplicated get() = libraries.size > 1
     val playtimeMinutes get() = copies.sumOf { it.playtimeMinutes }
 }
+
+/**
+ * Recuerda cómo eran dos juegos antes de unirlos a mano, para poder deshacerlo.
+ *
+ * [intoId] no es una clave ajena a propósito: si ese juego se une después a otro, su identificador vuelve al
+ * deshacer esa segunda unión, y con él las que ya tenía.
+ */
+@Entity(tableName = "merges", indices = [Index("intoId")])
+data class Merge(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val intoId: Long,
+    val title: String,
+    /** Los dos juegos antes de unirse, en JSON. */
+    val from: String,
+    val into: String,
+    /** Las copias que aportó el juego unido, separadas por comas. */
+    val copyIds: String,
+)
 
 /** Estado visible de una cuenta enlazada. Los tokens se guardan aparte, cifrados. */
 @Entity(tableName = "accounts")

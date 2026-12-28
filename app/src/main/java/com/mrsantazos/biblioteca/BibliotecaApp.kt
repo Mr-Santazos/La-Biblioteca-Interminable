@@ -11,6 +11,7 @@ import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.mrsantazos.biblioteca.data.BibliotecaDatabase
 import com.mrsantazos.biblioteca.data.LibraryRepository
+import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.GameInfoClient
 import com.mrsantazos.biblioteca.stores.AmazonClient
 import com.mrsantazos.biblioteca.stores.BattleNetClient
@@ -66,6 +67,7 @@ class AppContainer(context: Context) {
     val repository = LibraryRepository(database)
     val steam by lazy { SteamClient(browserHttp) }
     val gameInfo = GameInfoClient(http)
+    val covers = CoverClient(http)
     val storeSync by lazy {
         StoreSync(
             repository,

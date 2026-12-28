@@ -22,9 +22,9 @@ import java.io.File
 class MigrationTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Crea la base de datos tal y como la dejaba la versión 0.1.0. */
-    private fun createVersion1(name: String) {
-        val schema = Json.parseToJsonElement(File("schemas/${BibliotecaDatabase::class.java.name}/1.json").readText())
+    /** Crea la base de datos con un esquema anterior. */
+    private fun createOld(name: String, version: Int) {
+        val schema = Json.parseToJsonElement(File("schemas/${BibliotecaDatabase::class.java.name}/$version.json").readText())
             .jsonObject["database"]!!.jsonObject
         val file = context.getDatabasePath(name).apply { parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
@@ -44,13 +44,13 @@ class MigrationTest {
                 "INSERT INTO copies (gameId, store, externalId, title, platform, playtimeMinutes, manual) " +
                     "VALUES (1, 'PHYSICAL', 'manual:1', 'Okami', 'PS2', 0, 1)",
             )
-            db.version = 1
+            db.version = version
         }
     }
 
-    @Test fun `actualizar desde la 0_1_0 conserva los datos`() = runBlocking {
-        createVersion1("old.db")
-        val db = Room.databaseBuilder(context, BibliotecaDatabase::class.java, "old.db").build()
+    private fun check(version: Int) = runBlocking {
+        createOld("old$version.db", version)
+        val db = Room.databaseBuilder(context, BibliotecaDatabase::class.java, "old$version.db").build()
         val repository = LibraryRepository(db)
         val item = repository.games.first().single()
         assertEquals("Okami", item.game.title)
@@ -60,4 +60,8 @@ class MigrationTest {
         assertEquals(1L, repository.nextWithoutInfo()?.id) // La ficha se busca después.
         db.close()
     }
+
+    @Test fun `actualizar desde la 0_1_0 conserva los datos`() = check(1)
+
+    @Test fun `actualizar desde la 0_2_6 conserva los datos`() = check(2)
 }

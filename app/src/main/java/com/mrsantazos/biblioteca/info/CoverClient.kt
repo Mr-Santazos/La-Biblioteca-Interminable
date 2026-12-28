@@ -1,0 +1,156 @@
+package com.mrsantazos.biblioteca.info
+
+import com.mrsantazos.biblioteca.data.TitleNormalizer
+import com.mrsantazos.biblioteca.stores.HttpStatusException
+import com.mrsantazos.biblioteca.stores.StoreException
+import com.mrsantazos.biblioteca.stores.fetchJson
+import com.mrsantazos.biblioteca.stores.get
+import com.mrsantazos.biblioteca.stores.items
+import com.mrsantazos.biblioteca.stores.text
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonElement
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+data class CoverOption(val title: String, val url: String, val source: String)
+
+/** Busca carátulas por título en las webs de Steam, GOG, Nintendo y Wikipedia. Ninguna pide clave. */
+class CoverClient(
+    private val http: OkHttpClient,
+    private val steamUrl: String = "https://store.steampowered.com",
+    private val steamApiUrl: String = "https://api.steampowered.com",
+    private val gogUrl: String = "https://catalog.gog.com",
+    private val nintendoUrl: String = "https://searching.nintendo-europe.com",
+    private val wikipediaUrl: String = "https://en.wikipedia.org",
+) {
+    private val sources: List<suspend (String) -> List<CoverOption>> = listOf(::steam, ::gog, ::nintendo, ::wikipedia)
+
+    /** La primera cuyo título coincide. Se prueba con el título completo y después sin plataforma ni edición. */
+    suspend fun find(title: String): String? {
+        for (variant in TitleNormalizer.searchVariants(title)) {
+            val wanted = TitleNormalizer.normalize(variant)
+            for (source in sources) {
+                search(source, variant, waitIfBusy = true).find { TitleNormalizer.normalize(it.title) == wanted }?.let { return it.url }
+            }
+        }
+        return null
+    }
+
+    /** Todas las que se parezcan, para que elija el usuario. */
+    suspend fun options(text: String): List<CoverOption> = coroutineScope {
+        val term = TitleNormalizer.searchable(text)
+        if (term.isEmpty()) return@coroutineScope emptyList()
+        val found = sources.map { async { search(it, term).take(MAX_PER_SOURCE) } }.awaitAll()
+        found.flatten().distinctBy { it.url }
+    }
+
+    /**
+     * Que una web falle no impide buscar en las demás. Sin conexión sí se avisa, y con [waitIfBusy]
+     * también si piden ir más despacio, para reintentarlo luego en vez de dar la carátula por perdida.
+     */
+    private suspend fun search(
+        source: suspend (String) -> List<CoverOption>,
+        term: String,
+        waitIfBusy: Boolean = false,
+    ): List<CoverOption> = try {
+        source(term)
+    } catch (e: HttpStatusException) {
+        if (waitIfBusy && e.code == 429) throw e
+        emptyList()
+    } catch (e: StoreException) {
+        emptyList()
+    }
+
+    private suspend fun steam(term: String): List<CoverOption> {
+        val found = get("$steamUrl/api/storesearch/") {
+            addQueryParameter("term", term)
+            addQueryParameter("l", "english")
+            addQueryParameter("cc", "ES")
+        }["items"].items.filter { it["type"].text.let { type -> type.isEmpty() || type == "app" } }
+        if (found.isEmpty()) return emptyList()
+        val covers = steamCovers(http, steamApiUrl, found.mapNotNull { it["id"].text.toLongOrNull() })
+        return found.mapNotNull { item ->
+            covers[item["id"].text.toLongOrNull()]?.let { CoverOption(item["name"].text, it, "Steam") }
+        }
+    }
+
+    private suspend fun gog(term: String): List<CoverOption> =
+        get("$gogUrl/v1/catalog") {
+            addQueryParameter("limit", "20")
+            addQueryParameter("query", "like:$term")
+            addQueryParameter("order", "desc:score")
+            addQueryParameter("productType", "in:game,pack")
+        }["products"].items.mapNotNull { option(it["title"], it["coverVertical"], "GOG") }
+
+    private suspend fun nintendo(term: String): List<CoverOption> =
+        get("$nintendoUrl/es/select") {
+            addQueryParameter("q", term)
+            addQueryParameter("fq", "type:GAME")
+            addQueryParameter("rows", "20")
+            addQueryParameter("wt", "json")
+        }["response"]["docs"].items.mapNotNull { option(it["title"], it["image_url_sq_s"], "Nintendo") }
+
+    private suspend fun wikipedia(term: String): List<CoverOption> =
+        get("$wikipediaUrl/w/api.php") {
+            addQueryParameter("action", "query")
+            addQueryParameter("format", "json")
+            addQueryParameter("formatversion", "2")
+            addQueryParameter("generator", "search")
+            addQueryParameter("gsrsearch", "$term video game")
+            addQueryParameter("gsrlimit", "8")
+            addQueryParameter("prop", "pageimages|extracts")
+            addQueryParameter("piprop", "thumbnail")
+            addQueryParameter("pithumbsize", "600")
+            addQueryParameter("pilicense", "any") // Las carátulas son contenido con derechos.
+            addQueryParameter("exintro", "1")
+            addQueryParameter("explaintext", "1")
+            addQueryParameter("exlimit", "max")
+        }["query"]["pages"].items
+            .filter { it["extract"].text.contains("game", ignoreCase = true) }
+            .sortedBy { it["index"].text.toIntOrNull() ?: Int.MAX_VALUE }
+            .mapNotNull { option(it["title"], it["thumbnail"]["source"], "Wikipedia") }
+            .map { it.copy(title = it.title.replace(Regex(" \\([^)]*\\)$"), "")) }
+
+    private fun option(title: JsonElement?, url: JsonElement?, source: String): CoverOption? {
+        val address = url.text.let { if (it.startsWith("//")) "https:$it" else it }
+        return if (address.isBlank() || title.text.isBlank()) null else CoverOption(title.text, address, source)
+    }
+
+    private suspend fun get(url: String, params: HttpUrl.Builder.() -> Unit) = http.getPublic(url, params)
+
+    private companion object {
+        const val MAX_PER_SOURCE = 9
+    }
+}
+
+/** Consulta sin sesión, identificada con un nombre genérico. */
+internal suspend fun OkHttpClient.getPublic(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement = fetchJson(
+    Request.Builder().url(url.toHttpUrl().newBuilder().apply(params).build())
+        .header("User-Agent", "GameLibraryAndroid/1.0")
+        .build(),
+)
+
+/** Carátulas verticales. En los juegos recientes su dirección no se puede deducir y hay que preguntarla. */
+internal suspend fun steamCovers(http: OkHttpClient, apiUrl: String, appIds: List<Long>): Map<Long, String> {
+    val ids = appIds.joinToString(",") { """{"appid":$it}""" }
+    return http.getPublic("$apiUrl/IStoreBrowseService/GetItems/v1/") {
+        addQueryParameter(
+            "input_json",
+            """{"ids":[$ids],"context":{"language":"spanish","country_code":"ES"},"data_request":{"include_assets":true}}""",
+        )
+    }["response"]["store_items"].items.mapNotNull { item ->
+        val assets = item["assets"]
+        val file = assets["library_capsule_2x"].text.ifEmpty { assets["library_capsule"].text }
+        val format = assets["asset_url_format"].text
+        val id = item["appid"].text.toLongOrNull() ?: appIds.singleOrNull()
+        if (file.isEmpty() || format.isEmpty() || id == null) {
+            null
+        } else {
+            id to "https://shared.fastly.steamstatic.com/store_item_assets/" + format.replace("\${FILENAME}", file)
+        }
+    }.toMap()
+}

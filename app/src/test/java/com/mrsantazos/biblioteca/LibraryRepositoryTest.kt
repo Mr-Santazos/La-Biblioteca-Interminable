@@ -119,10 +119,65 @@ class LibraryRepositoryTest {
         assertEquals(setOf("Mafia: Definitive Edition", "Mafia Remake"), all().map { it.game.title }.toSet())
     }
 
+    @Test fun `desunir devuelve a cada juego lo suyo`() = runBlocking {
+        val steam = library(ExternalGame("1", "Mafia: Definitive Edition"))
+        repository.applySync(Store.STEAM, steam)
+        repository.applySync(Store.GOG, library(ExternalGame("9", "Mafia Remake")))
+        val a = all().single { it.game.title.endsWith("Edition") }.game.id
+        val b = all().single { it.game.title.endsWith("Remake") }.game.id
+        repository.setRating(a, 3)
+        repository.setNotes(a, "De Steam")
+        repository.merge(a, b)
+        repository.setCompleted(b, true) // Cambiado después de unir: se queda donde está.
+        repository.applySync(Store.STEAM, steam)
+
+        repository.unmerge(repository.merges(b).first().single().id)
+        repository.applySync(Store.STEAM, steam)
+        val first = repository.currentGame(a)!!
+        val second = repository.currentGame(b)!!
+        assertEquals("Mafia: Definitive Edition", first.title)
+        assertEquals(3, first.rating)
+        assertEquals("De Steam", first.notes)
+        assertFalse(first.completed)
+        assertEquals(0, second.rating)
+        assertEquals("", second.notes)
+        assertTrue(second.completed)
+        assertEquals(listOf(1, 1), all().map { it.copies.size })
+        assertTrue(repository.merges(b).first().isEmpty())
+    }
+
+    @Test fun `se deshacen uniones encadenadas`() = runBlocking {
+        val (a, b, c) = listOf("Uno", "Otro", "Tercero").map { repository.addManual(it, Store.PHYSICAL, "PS2") }
+        repository.merge(a, b)
+        repository.merge(b, c)
+        assertEquals(3, all().single().copies.size)
+        repository.unmerge(repository.merges(c).first().single().id)
+        assertEquals(2, all().single { it.game.id == b }.copies.size)
+        repository.unmerge(repository.merges(b).first().single().id)
+        assertEquals(setOf("Uno", "Otro", "Tercero"), all().map { it.game.title }.toSet())
+        assertEquals(listOf(1, 1, 1), all().map { it.copies.size })
+    }
+
+    @Test fun `la caratula elegida a mano no se cambia`() = runBlocking {
+        val id = repository.addManual("Portal 2", Store.PHYSICAL, "PS3")
+        repository.chooseCover(id, "https://img/mia.jpg")
+        repository.setFoundInfo(id, found)
+        repository.setCheckedCover(id, "https://img/otra.jpg")
+        assertEquals("https://img/mia.jpg", repository.currentGame(id)?.coverUrl)
+        assertNull(repository.nextWithoutInfo())
+    }
+
+    @Test fun `la caratula de la tienda llega a un juego ya conocido`() = runBlocking {
+        repository.applySync(Store.EPIC, library(ExternalGame("a", "Control")))
+        repository.applySync(Store.EPIC, library(ExternalGame("a", "Control", coverUrl = "https://img/c.jpg")))
+        assertEquals("https://img/c.jpg", all().single().game.coverUrl)
+    }
+
     @Test fun `la nota escrita a mano no se pisa`() = runBlocking {
         val id = repository.addManual("Okami", Store.PHYSICAL, "PS2")
         repository.setMetacritic(id, 93)
         repository.setFoundInfo(id, found)
+        repository.setCheckedCover(id, null)
         assertEquals(93, all().single().game.metacritic)
         assertNull(repository.nextWithoutInfo())
     }
@@ -132,10 +187,15 @@ class LibraryRepositoryTest {
         val missing = repository.addManual("Juego raro", Store.PHYSICAL, "PS2")
         repository.setFoundInfo(complete, found)
         repository.setFoundInfo(missing, null)
+        listOf(complete, missing).forEach { repository.setCheckedCover(it, null) }
         assertEquals("Puzles", repository.info(complete).first()?.genres)
         assertEquals("https://img/p.jpg", repository.currentGame(complete)?.coverUrl)
         assertNull(repository.nextWithoutInfo())
         repository.retryMissingInfo()
+        // Las carátulas se repasan todas; la ficha, solo la que falta.
+        assertTrue(repository.currentGame(complete)?.infoCheckedAt != null)
+        assertNull(repository.currentGame(missing)?.infoCheckedAt)
+        repository.setCheckedCover(complete, null)
         assertEquals(missing, repository.nextWithoutInfo()?.id)
     }
 

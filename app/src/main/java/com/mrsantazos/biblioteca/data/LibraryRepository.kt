@@ -3,6 +3,7 @@ package com.mrsantazos.biblioteca.data
 import androidx.room.withTransaction
 import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.stores.StoreLibrary
+import kotlinx.serialization.json.Json
 import java.util.UUID
 
 class LibraryRepository(private val db: BibliotecaDatabase) {
@@ -26,6 +27,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
             if (current != null) {
                 gameId = current.gameId
                 dao.update(current.copy(title = external.title, playtimeMinutes = playtime))
+                external.coverUrl?.let { dao.fillCover(gameId, it) }
             } else {
                 gameId = findOrCreateGame(external.title, external.coverUrl, external.steamAppId)
                 dao.insert(
@@ -103,7 +105,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     /** Con otro título puede ser otro juego para los buscadores, así que se vuelve a consultar la ficha. */
     suspend fun rename(id: Long, title: String) = edit(id) {
-        it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title), infoCheckedAt = null)
+        it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title), infoCheckedAt = null, coverCheckedAt = null)
     }
 
     /** Une [from] dentro de [into] sin perder valoraciones ni notas. */
@@ -111,19 +113,61 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         if (from == into) return@withTransaction
         val a = dao.game(from)?.game ?: return@withTransaction
         val b = dao.game(into)?.game ?: return@withTransaction
-        dao.update(
-            b.copy(
-                coverUrl = b.coverUrl ?: a.coverUrl,
-                steamAppId = b.steamAppId ?: a.steamAppId,
-                played = a.played || b.played,
-                completed = a.completed || b.completed,
-                rating = if (b.rating > 0) b.rating else a.rating,
-                metacritic = b.metacritic ?: a.metacritic,
-                notes = listOf(b.notes, a.notes).filter { it.isNotBlank() }.distinct().joinToString("\n\n"),
+        dao.insert(
+            Merge(
+                intoId = into,
+                title = a.title,
+                from = Json.encodeToString(a),
+                into = Json.encodeToString(b),
+                copyIds = dao.game(from)!!.copies.joinToString(",") { it.id.toString() },
             ),
         )
+        dao.update(merged(a, b))
         dao.moveCopies(from, into)
         dao.deleteGame(from)
+    }
+
+    private fun merged(from: Game, into: Game) = into.copy(
+        coverUrl = into.coverUrl ?: from.coverUrl,
+        steamAppId = into.steamAppId ?: from.steamAppId,
+        played = from.played || into.played,
+        completed = from.completed || into.completed,
+        rating = if (into.rating > 0) into.rating else from.rating,
+        metacritic = into.metacritic ?: from.metacritic,
+        notes = listOf(into.notes, from.notes).filter { it.isNotBlank() }.distinct().joinToString("\n\n"),
+    )
+
+    fun merges(gameId: Long) = dao.observeMerges(gameId)
+
+    /**
+     * Deshace una unión: el juego unido vuelve con sus copias y con lo que tenía anotado. El otro recupera lo
+     * suyo, salvo lo que el usuario haya cambiado desde entonces.
+     */
+    suspend fun unmerge(mergeId: Long) = db.withTransaction {
+        val merge = dao.merge(mergeId) ?: return@withTransaction
+        val current = dao.game(merge.intoId) ?: return@withTransaction
+        val from = Json.decodeFromString<Game>(merge.from)
+        val before = Json.decodeFromString<Game>(merge.into)
+        val after = merged(from, before)
+        fun <T> restored(field: (Game) -> T): T =
+            if (field(current.game) == field(after)) field(before) else field(current.game)
+
+        // Al borrarlo se perdió su ficha, así que se vuelve a buscar.
+        dao.insert(from.copy(infoCheckedAt = null, coverCheckedAt = null))
+        val ids = merge.copyIds.split(',').mapNotNullTo(HashSet()) { it.toLongOrNull() }
+        current.copies.filter { it.id in ids }.forEach { dao.update(it.copy(gameId = from.id)) }
+        dao.update(
+            current.game.copy(
+                coverUrl = restored { it.coverUrl },
+                steamAppId = restored { it.steamAppId },
+                played = restored { it.played },
+                completed = restored { it.completed },
+                rating = restored { it.rating },
+                metacritic = restored { it.metacritic },
+                notes = restored { it.notes },
+            ),
+        )
+        dao.deleteMerge(mergeId)
     }
 
     /** Saca una copia a su propio juego. */
@@ -173,7 +217,19 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
     }
 
     suspend fun nextWithoutInfo() = dao.nextWithoutInfo()
-    suspend fun retryMissingInfo() = dao.retryMissingInfo()
+    suspend fun retryMissingInfo() = db.withTransaction {
+        dao.retryMissingInfo()
+        dao.recheckCovers()
+    }
+
+    /** La carátula que se ha encontrado, o nulo si vale la que había o no hay ninguna. */
+    suspend fun setCheckedCover(id: Long, coverUrl: String?) = db.withTransaction {
+        dao.setCheckedCover(id, coverUrl, System.currentTimeMillis())
+        dao.setCoverChecked(id, System.currentTimeMillis())
+    }
+
+    suspend fun chooseCover(id: Long, coverUrl: String) =
+        edit(id) { it.copy(coverUrl = coverUrl, coverChosen = true, coverCheckedAt = null) }
 
     /** Guarda lo encontrado, o solo que ya se buscó si [found] es nulo. */
     suspend fun setFoundInfo(id: Long, found: FoundInfo?) = db.withTransaction {

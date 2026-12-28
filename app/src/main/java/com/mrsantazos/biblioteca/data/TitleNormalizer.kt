@@ -18,6 +18,12 @@ object TitleNormalizer {
             "(?: edition)?|edicion (?:estandar|deluxe|completa|oro|premium))$",
     )
 
+    private val brackets = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
+    private const val PLATFORM =
+        "(?:windows(?: 1[01])?|pc|ps[345]|playstation [345]|xbox(?: one| 360| series x s| series x)?|nintendo switch|switch)"
+    private val platforms = Regex(" (?:(?:for|para) )?$PLATFORM(?: (?:and )?$PLATFORM)*(?: (?:edition|version))?$")
+    private val anyEdition = Regex(" (?:\\w+ edition|edicion \\w+|(?:cross gen )?bundle|remastered|directors cut)$")
+
     // Se omite el 1 (la "I" puede ser una palabra) y el 10 (la "X" suele ser parte del nombre).
     private val roman = mapOf(
         "ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6", "vii" to "7",
@@ -30,6 +36,17 @@ object TitleNormalizer {
         val base = words.replace(edition, "").ifBlank { words }
         return base.split(' ').joinToString(" ") { roman[it] ?: it }
             .ifBlank { title.trim().lowercase() }
+    }
+
+    /**
+     * El título y otros cada vez más cortos, para buscar su carátula: sin la plataforma y sin la edición.
+     * No sirven para unir juegos, porque una edición puede ser otro juego.
+     */
+    fun searchVariants(title: String): List<String> {
+        val full = searchable(title.replace(trademarks, ""))
+        val plain = searchable(title.replace(trademarks, "").replace(brackets, "")).replace(platforms, "")
+        return listOf(full, plain, plain.replace(edition, ""), plain.replace(anyEdition, ""))
+            .filter { it.isNotBlank() }.distinct()
     }
 
     /** Minúsculas, sin acentos ni puntuación: para el buscador. */

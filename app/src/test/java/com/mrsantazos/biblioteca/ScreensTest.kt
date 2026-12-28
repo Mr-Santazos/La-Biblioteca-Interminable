@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.mrsantazos.biblioteca.data.Account
@@ -24,11 +26,14 @@ import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.info.CoverOption
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.ui.AccountsScreen
 import com.mrsantazos.biblioteca.ui.AddGameScreen
 import com.mrsantazos.biblioteca.ui.BibliotecaTheme
+import com.mrsantazos.biblioteca.ui.CoverPicker
 import com.mrsantazos.biblioteca.ui.GameActions
 import com.mrsantazos.biblioteca.ui.GameScreen
 import com.mrsantazos.biblioteca.ui.LibraryFilter
@@ -43,6 +48,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 
 /** Comprueba el uso de las pantallas; con `recordRoborazziDebug` deja capturas en build/outputs/roborazzi. */
 @RunWith(RobolectricTestRunner::class)
@@ -115,6 +121,9 @@ class ScreensTest {
 
     private fun capture(name: String) =
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    private fun captureDialog(name: String) =
+        compose.onNode(isDialog()).captureRoboImage("build/outputs/roborazzi/$name.png")
 
     private fun showLibrary(dark: Boolean, update: UpdateState = UpdateState.None, onUpdate: () -> Unit = {}) {
         var filter by mutableStateOf(LibraryFilter())
@@ -202,9 +211,13 @@ class ScreensTest {
         capture("vacia")
     }
 
-    @Test fun `la ficha permite valorar`() {
+    @Test fun `la ficha permite valorar y desunir`() {
         var rated = -1
+        var unmerged: Merge? = null
         val actions = object : GameActions {
+            override fun unmerge(merge: Merge) { unmerged = merge }
+            override suspend fun findCovers(text: String) = emptyList<CoverOption>()
+            override fun chooseCover(url: String) = Unit
             override fun setPlayed(played: Boolean) = Unit
             override fun setCompleted(completed: Boolean) = Unit
             override fun setRating(rating: Int) { rated = rating }
@@ -217,7 +230,12 @@ class ScreensTest {
             override fun deleteCopy(copy: Copy) = Unit
             override fun deleteGame() = Unit
         }
-        show { GameScreen(games.first { it.game.title == "Hades" }, info, emptyList(), actions) {} }
+        val hades = games.first { it.game.title == "Hades" }
+        val merges = listOf(
+            Merge(1, hades.game.id, "Hades: Edición física", "", "", hades.copies.last().id.toString()),
+            Merge(2, hades.game.id, "Ya separado", "", "", "9999"),
+        )
+        show { GameScreen(hades, info, emptyList(), merges, actions) {} }
         compose.onNodeWithText("Lo tienes en 3 bibliotecas").assertExists()
         capture("ficha")
         compose.onNodeWithText("Ver en Steam").performScrollTo()
@@ -227,6 +245,42 @@ class ScreensTest {
         assertEquals(3, rated)
         compose.onNodeWithContentDescription("5 estrellas").performClick()
         assertEquals(0, rated)
+
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Desunir").performClick()
+        compose.onAllNodesWithText("Ya separado").assertCountEquals(0)
+        captureDialog("desunir")
+        compose.onNodeWithText("Hades: Edición física").performClick()
+        assertEquals(1L, unmerged?.id)
+    }
+
+    // Sin su ventana: el simulador se queda colgado con un campo de texto dentro de un diálogo.
+    @Test fun `se puede buscar y elegir una caratula`() {
+        val searches = mutableListOf<String>()
+        var chosen = ""
+        show {
+            CoverPicker(
+                "Hades",
+                { text ->
+                    searches += text
+                    when (text) {
+                        "Hades" -> listOf("Hades", "Hades II").map { CoverOption(it, "https://img/$it.jpg", "Steam") }
+                        "Nada" -> emptyList()
+                        else -> throw IOException()
+                    }
+                },
+            ) { chosen = it }
+        }
+        capture("caratulas")
+        compose.onNodeWithText("Hades II").performClick()
+        assertEquals("https://img/Hades II.jpg", chosen)
+        compose.onNodeWithText("Buscar por título").performTextReplacement("Nada")
+        compose.onNodeWithContentDescription("Buscar").performClick()
+        compose.onNodeWithText("No hay ninguna", substring = true).assertExists()
+        compose.onNodeWithText("Buscar por título").performTextReplacement("Fallo")
+        compose.onNodeWithContentDescription("Buscar").performClick()
+        compose.onAllNodesWithText("Hades II").assertCountEquals(0)
+        assertEquals(listOf("Hades", "Nada", "Fallo"), searches)
     }
 
     @Test fun `alta de varios fisicos de golpe`() {

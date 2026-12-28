@@ -4,16 +4,13 @@ import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.stores.HttpStatusException
 import com.mrsantazos.biblioteca.stores.StoreException
-import com.mrsantazos.biblioteca.stores.fetchJson
 import com.mrsantazos.biblioteca.stores.get
 import com.mrsantazos.biblioteca.stores.items
 import com.mrsantazos.biblioteca.stores.text
 import com.mrsantazos.biblioteca.stores.unescapeHtml
 import kotlinx.serialization.json.JsonElement
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /** Lo que se ha averiguado de un juego. El `gameId` de [info] lo pone quien lo guarda. */
 data class FoundInfo(
@@ -86,18 +83,8 @@ class GameInfoClient(
         )
     }
 
-    /** Carátula vertical. En los juegos recientes su dirección no se puede deducir y hay que preguntarla. */
     private suspend fun steamCover(appId: Long): String? = try {
-        val assets = get("$steamApiUrl/IStoreBrowseService/GetItems/v1/") {
-            addQueryParameter(
-                "input_json",
-                """{"ids":[{"appid":$appId}],"context":{"language":"spanish","country_code":"ES"},""" +
-                    """"data_request":{"include_assets":true}}""",
-            )
-        }["response"]["store_items"].items.firstOrNull()["assets"]
-        val file = assets["library_capsule_2x"].text.ifEmpty { assets["library_capsule"].text }
-        val format = assets["asset_url_format"].text
-        if (file.isEmpty() || format.isEmpty()) null else STEAM_ASSETS + format.replace("\${FILENAME}", file)
+        steamCovers(http, steamApiUrl, listOf(appId))[appId]
     } catch (e: HttpStatusException) {
         null
     } catch (e: StoreException) {
@@ -155,14 +142,5 @@ class GameInfoClient(
         return page["extract"].text.ifBlank { null }?.let { it to page["fullurl"].text }
     }
 
-    private suspend fun get(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement =
-        http.fetchJson(
-            Request.Builder().url(url.toHttpUrl().newBuilder().apply(params).build())
-                .header("User-Agent", "GameLibraryAndroid/1.0")
-                .build(),
-        )
-
-    private companion object {
-        const val STEAM_ASSETS = "https://shared.fastly.steamstatic.com/store_item_assets/"
-    }
+    private suspend fun get(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement = http.getPublic(url, params)
 }

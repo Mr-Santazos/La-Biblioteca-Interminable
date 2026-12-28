@@ -16,15 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +38,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -41,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +67,11 @@ import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.TitleNormalizer
+import com.mrsantazos.biblioteca.info.CoverOption
+import com.mrsantazos.biblioteca.sync.readableMessage
+import java.io.IOException
 
 interface GameActions {
     fun setPlayed(played: Boolean)
@@ -71,11 +83,14 @@ interface GameActions {
     fun rename(title: String)
     fun mergeInto(other: Long)
     fun split(copy: Copy)
+    fun unmerge(merge: Merge)
+    suspend fun findCovers(text: String): List<CoverOption>
+    fun chooseCover(url: String)
     fun deleteCopy(copy: Copy)
     fun deleteGame()
 }
 
-private enum class GameDialog { RENAME, METACRITIC, MERGE }
+private enum class GameDialog { RENAME, METACRITIC, MERGE, UNMERGE, COVER }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,10 +98,13 @@ fun GameScreen(
     item: GameWithCopies,
     info: GameInfo?,
     others: List<Game>,
+    merges: List<Merge>,
     actions: GameActions,
     onBack: () -> Unit,
 ) {
     val game = item.game
+    // Si sus copias ya se han separado una a una, no queda nada que desunir.
+    val undoable = merges.filter { merge -> item.copies.any { it.id.toString() in merge.copyIds.split(',') } }
     var dialog by rememberSaveable { mutableStateOf<GameDialog?>(null) }
     Scaffold(
         topBar = {
@@ -103,7 +121,11 @@ fun GameScreen(
                         fun option(text: String, action: () -> Unit) =
                             DropdownMenuItem(text = { Text(text) }, onClick = { open = false; action() })
                         option("Cambiar el título") { dialog = GameDialog.RENAME }
+                        option("Cambiar la carátula") { dialog = GameDialog.COVER }
                         option("Unir con otro juego") { dialog = GameDialog.MERGE }
+                        if (undoable.isNotEmpty() || item.copies.size > 1) {
+                            option("Desunir") { dialog = GameDialog.UNMERGE }
+                        }
                         option(if (game.hidden) "Volver a mostrar" else "Ocultar") { actions.setHidden(!game.hidden) }
                         // Los de una tienda enlazada volverían en la siguiente sincronización.
                         if (item.copies.isEmpty()) option("Eliminar") { actions.deleteGame() }
@@ -181,7 +203,130 @@ fun GameScreen(
             keyboard = KeyboardType.Number,
         ) { actions.setMetacritic(it.trim().toIntOrNull()) }
         GameDialog.MERGE -> MergeDialog(others, { dialog = null }, actions::mergeInto)
+        GameDialog.UNMERGE -> UnmergeDialog(item, undoable, { dialog = null }, actions)
+        GameDialog.COVER -> CoverDialog(game.title, { dialog = null }, actions)
         null -> Unit
+    }
+}
+
+@Composable
+private fun UnmergeDialog(item: GameWithCopies, merges: List<Merge>, onDismiss: () -> Unit, actions: GameActions) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Desunir") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                @Composable
+                fun option(title: String, detail: String, action: () -> Unit) = Column(
+                    Modifier.fillMaxWidth().clickable { action(); onDismiss() }.padding(vertical = 10.dp),
+                ) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (merges.isNotEmpty()) {
+                    Text("Juegos que uniste. Vuelven como estaban antes, con su valoración y sus notas.")
+                    merges.forEach { merge ->
+                        val copies = item.copies.filter { it.id.toString() in merge.copyIds.split(',') }
+                        option(merge.title, copies.joinToString(", ") { it.libraryLabel }) {
+                            actions.unmerge(merge)
+                        }
+                    }
+                }
+                if (item.copies.size > 1) {
+                    Text(
+                        "También puedes sacar una sola copia a un juego aparte:",
+                        modifier = Modifier.padding(top = if (merges.isEmpty()) 0.dp else 12.dp),
+                    )
+                    item.copies.sortedBy { it.store }.forEach { copy ->
+                        option(copy.title, "Copia de ${copy.libraryLabel}") { actions.split(copy) }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun CoverDialog(title: String, onDismiss: () -> Unit, actions: GameActions) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cambiar la carátula") },
+        text = { CoverPicker(title, actions::findCovers) { actions.chooseCover(it); onDismiss() } },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+fun CoverPicker(title: String, findCovers: suspend (String) -> List<CoverOption>, onChoose: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(title) }
+    var search by rememberSaveable { mutableStateOf(title) }
+    var found by remember { mutableStateOf<List<CoverOption>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(search) {
+        found = null
+        error = null
+        try {
+            found = findCovers(search)
+        } catch (e: IOException) {
+            error = readableMessage(e)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Buscar por título") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { search = text }),
+            trailingIcon = {
+                IconButton(onClick = { search = text }) { Icon(Icons.Filled.Search, "Buscar") }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val options = found
+        when {
+            error != null -> Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+            options == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            options.isEmpty() -> Text("No hay ninguna. Prueba con un título más corto o en inglés.")
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.heightIn(max = 400.dp),
+            ) {
+                gridItems(options, key = { it.url }) { option ->
+                    Column(Modifier.clickable { onChoose(option.url) }) {
+                        AsyncImage(
+                            model = option.url,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                        Text(
+                            option.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            option.source,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

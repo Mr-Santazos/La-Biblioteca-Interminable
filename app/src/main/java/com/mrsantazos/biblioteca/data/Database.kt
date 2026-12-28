@@ -28,10 +28,10 @@ interface LibraryDao {
     @Query("SELECT * FROM games WHERE normalizedTitle = :normalized ORDER BY id LIMIT 1")
     suspend fun findByTitle(normalized: String): Game?
 
-    @Query("SELECT * FROM games WHERE infoCheckedAt IS NULL AND hidden = 0 ORDER BY id LIMIT 1")
+    @Query("SELECT * FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL) AND hidden = 0 ORDER BY id LIMIT 1")
     suspend fun nextWithoutInfo(): Game?
 
-    @Query("SELECT COUNT(*) FROM games WHERE infoCheckedAt IS NULL AND hidden = 0")
+    @Query("SELECT COUNT(*) FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL) AND hidden = 0")
     fun observePendingInfo(): Flow<Int>
 
     @Query(
@@ -40,6 +40,19 @@ interface LibraryDao {
             "WHERE metacritic IS NULL OR id NOT IN (SELECT gameId FROM game_info)",
     )
     suspend fun retryMissingInfo()
+
+    /** Repasar las que ya están descargadas no cuesta nada. */
+    @Query("UPDATE games SET coverCheckedAt = NULL")
+    suspend fun recheckCovers()
+
+    @Query("UPDATE games SET coverUrl = COALESCE(:coverUrl, coverUrl), coverCheckedAt = :now WHERE id = :id AND NOT coverChosen")
+    suspend fun setCheckedCover(id: Long, coverUrl: String?, now: Long)
+
+    @Query("UPDATE games SET coverCheckedAt = :now WHERE id = :id")
+    suspend fun setCoverChecked(id: Long, now: Long)
+
+    @Query("UPDATE games SET coverUrl = :coverUrl, coverCheckedAt = NULL WHERE id = :id AND coverUrl IS NULL")
+    suspend fun fillCover(id: Long, coverUrl: String)
 
     @Query("SELECT * FROM game_info WHERE gameId = :id")
     fun observeInfo(id: Long): Flow<GameInfo?>
@@ -50,7 +63,8 @@ interface LibraryDao {
     @Query(
         "UPDATE games SET metacritic = CASE WHEN metacriticCheckedAt IS NULL THEN :score ELSE metacritic END, " +
             "metacriticCheckedAt = COALESCE(metacriticCheckedAt, :now), " +
-            "steamAppId = COALESCE(steamAppId, :steamAppId), coverUrl = COALESCE(:coverUrl, coverUrl), " +
+            "steamAppId = COALESCE(steamAppId, :steamAppId), " +
+            "coverUrl = CASE WHEN coverChosen THEN coverUrl ELSE COALESCE(:coverUrl, coverUrl) END, " +
             "infoCheckedAt = :now WHERE id = :id",
     )
     suspend fun setFound(id: Long, score: Int?, steamAppId: Long?, coverUrl: String?, now: Long)
@@ -78,6 +92,17 @@ interface LibraryDao {
     @Query("DELETE FROM copies WHERE id = :id")
     suspend fun deleteCopy(id: Long)
 
+    @Insert suspend fun insert(merge: Merge): Long
+
+    @Query("SELECT * FROM merges WHERE intoId = :gameId ORDER BY id")
+    fun observeMerges(gameId: Long): Flow<List<Merge>>
+
+    @Query("SELECT * FROM merges WHERE id = :id")
+    suspend fun merge(id: Long): Merge?
+
+    @Query("DELETE FROM merges WHERE id = :id")
+    suspend fun deleteMerge(id: Long)
+
     @Query("SELECT * FROM accounts")
     fun observeAccounts(): Flow<List<Account>>
 
@@ -94,9 +119,9 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [Game::class, Copy::class, Account::class, GameInfo::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {
     abstract fun dao(): LibraryDao
