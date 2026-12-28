@@ -103,6 +103,7 @@ data class LibraryState(
     /** Jugados sin completar. */
     val halfway: Int = 0,
     val completed: Int = 0,
+    val unplayed: Int = 0,
     val hidden: Int = 0,
     val stores: List<Store> = emptyList(),
     val genres: List<String> = emptyList(),
@@ -122,6 +123,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             favorites = visible.count { it.game.favorite },
             halfway = visible.count { it.game.played && !it.game.completed },
             completed = visible.count { it.game.completed },
+            unplayed = visible.count { !it.game.played && !it.game.completed },
             hidden = games.size - visible.size,
             stores = visible.flatMap { item -> item.copies.map { it.store } }.distinct().sorted(),
             genres = visible.flatMap { genres[it.game.id].orEmpty() }.distinct().sortedBy(TitleNormalizer::searchable),

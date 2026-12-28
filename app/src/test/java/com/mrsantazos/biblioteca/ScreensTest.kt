@@ -145,6 +145,7 @@ class ScreensTest {
         genres = genres.values.flatten().distinct().sorted(),
         duplicated = games.count { it.isDuplicated },
         completed = games.count { it.game.completed },
+        unplayed = games.count { !it.game.played && !it.game.completed },
         stores = games.flatMap { g -> g.copies.map { it.store } }.distinct().sorted(),
     )
 
@@ -180,7 +181,7 @@ class ScreensTest {
 
     @Test fun `los filtros admiten varias opciones`() {
         showLibrary(dark = true)
-        compose.onNodeWithText("9 juegos, 4 a medias, 3 completados").assertExists()
+        compose.onNodeWithText("9 juegos, 4 a medias, 3 completados, 2 sin jugar").assertExists()
         compose.onNodeWithText("Género").performScrollTo().performClick()
         compose.onNodeWithText("Acción").performClick()
         compose.onNodeWithText("Plataformas").performClick()

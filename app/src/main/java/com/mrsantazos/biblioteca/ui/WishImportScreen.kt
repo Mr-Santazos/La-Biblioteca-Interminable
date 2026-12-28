@@ -1,12 +1,6 @@
 package com.mrsantazos.biblioteca.ui
 
-import android.annotation.SuppressLint
-import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.CookieManager
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,10 +42,10 @@ import kotlinx.serialization.json.Json
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WishImportScreen(parse: (String) -> List<Wish>, onImport: (List<Wish>) -> Unit, onBack: () -> Unit) {
-    var webView by remember { mutableStateOf<WebView?>(null) }
+    var windows by remember { mutableStateOf<WebWindows?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<Wish>?>(null) }
-    BackHandler(canGoBack) { webView?.goBack() }
+    BackHandler(canGoBack) { windows?.goBack() }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -60,7 +54,7 @@ fun WishImportScreen(parse: (String) -> List<Wish>, onImport: (List<Wish>) -> Un
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
                 actions = {
-                    TextButton(onClick = { webView?.loadUrl(InstantGamingClient.WISHLIST_URL) }) { Text("Ir a mi lista") }
+                    TextButton(onClick = { windows?.open(InstantGamingClient.WISHLIST_URL) }) { Text("Ir a mi lista") }
                 },
             )
         },
@@ -70,10 +64,10 @@ fun WishImportScreen(parse: (String) -> List<Wish>, onImport: (List<Wish>) -> Un
                 "Inicia sesión y abre tu lista de deseos. Cuando la veas, pulsa «Importar».",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            WishWebView(Modifier.weight(1f).fillMaxWidth(), { canGoBack = it }) { webView = it }
+            WishWebView(Modifier.weight(1f).fillMaxWidth(), { canGoBack = it }) { windows = it }
             Button(
                 onClick = {
-                    webView?.evaluateJavascript(InstantGamingClient.READ_SCRIPT) { quoted ->
+                    windows?.main?.evaluateJavascript(InstantGamingClient.READ_SCRIPT) { quoted ->
                         found = runCatching { parse(Json.decodeFromString<String>(quoted)) }.getOrDefault(emptyList())
                     }
                 },
@@ -120,25 +114,13 @@ internal fun ImportDialog(wishes: List<Wish>, onImport: (List<Wish>) -> Unit, on
     )
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WishWebView(modifier: Modifier, onHistory: (Boolean) -> Unit, onReady: (WebView) -> Unit) = AndroidView(
+private fun WishWebView(modifier: Modifier, onHistory: (Boolean) -> Unit, onReady: (WebWindows) -> Unit) = AndroidView(
     modifier = modifier,
     factory = { context ->
-        WebView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                    request.url.scheme != "https" && request.url.scheme != "http"
-
-                override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) =
-                    onHistory(view.canGoBack())
-            }
-            loadUrl(InstantGamingClient.WISHLIST_URL)
-            onReady(this)
+        WebWindows(context, onHistory).also {
+            it.open(InstantGamingClient.WISHLIST_URL)
+            onReady(it)
         }
     },
     onRelease = {

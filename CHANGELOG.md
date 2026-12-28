@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.4.2
+
+Corrige la entrada en Instant Gaming con Google, que se quedaba en blanco.
+
+- El contador bajo el título dice también cuántos juegos te quedan sin jugar.
+
 ## 0.4.1
 
 La lista de deseos abre la ficha de cada juego.

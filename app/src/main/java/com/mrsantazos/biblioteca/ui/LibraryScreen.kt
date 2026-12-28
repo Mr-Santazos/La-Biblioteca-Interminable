@@ -202,7 +202,8 @@ private fun Header(
             Text("La Biblioteca Interminable", style = MaterialTheme.typography.titleLarge)
             if (state.total > 0) {
                 Text(
-                    "${counted(state.total, "juego")}, ${state.halfway} a medias, ${counted(state.completed, "completado")}",
+                    "${counted(state.total, "juego")}, ${state.halfway} a medias, ${counted(state.completed, "completado")}, " +
+                    "${state.unplayed} sin jugar",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
