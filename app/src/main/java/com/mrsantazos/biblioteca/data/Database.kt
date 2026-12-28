@@ -209,13 +209,18 @@ interface LibraryDao {
 
     @Upsert suspend fun save(account: Account)
 
+    @Upsert suspend fun save(barcode: Barcode)
+
+    @Query("SELECT * FROM barcodes WHERE code = :code")
+    suspend fun barcode(code: String): Barcode?
+
     @Query("DELETE FROM accounts WHERE store = :store")
     suspend fun deleteAccount(store: Store)
 }
 
 @Database(
-    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class],
-    version = 8,
+    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class, Barcode::class],
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -224,6 +229,7 @@ interface LibraryDao {
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {

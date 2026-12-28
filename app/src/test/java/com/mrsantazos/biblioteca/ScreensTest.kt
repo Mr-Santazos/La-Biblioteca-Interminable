@@ -62,6 +62,10 @@ import com.mrsantazos.biblioteca.data.counts
 import com.mrsantazos.biblioteca.data.findMissing
 import com.mrsantazos.biblioteca.info.CoverOption
 import com.mrsantazos.biblioteca.info.Duration
+import com.mrsantazos.biblioteca.scan.BoxTitle
+import com.mrsantazos.biblioteca.scan.ScanSession
+import com.mrsantazos.biblioteca.scan.TextLine
+import com.mrsantazos.biblioteca.scan.ownedKey
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.InfoWork
 import com.mrsantazos.biblioteca.sync.MissingNotice
@@ -82,6 +86,7 @@ import com.mrsantazos.biblioteca.ui.LibraryState
 import com.mrsantazos.biblioteca.ui.MissingScreen
 import com.mrsantazos.biblioteca.ui.QueueScreen
 import com.mrsantazos.biblioteca.ui.SameGamesScreen
+import com.mrsantazos.biblioteca.ui.ScanScreen
 import com.mrsantazos.biblioteca.ui.SortBy
 import com.mrsantazos.biblioteca.ui.UseImageDialog
 import com.mrsantazos.biblioteca.ui.WishDetails
@@ -93,6 +98,8 @@ import com.mrsantazos.biblioteca.ui.spanishSummary
 import com.mrsantazos.biblioteca.update.Update
 import com.mrsantazos.biblioteca.update.UpdateState
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -359,6 +366,45 @@ class ScreensTest {
             }
         }
         capture("icono")
+    }
+
+    @Test fun `escanear juegos fisicos y revisarlos antes de guardar`() {
+        val found = mapOf("5030948123269" to BoxTitle("Battlefield V", "PS4"), "4006381333931" to BoxTitle("Hades", "Switch"))
+        val session = ScanSession(
+            CoroutineScope(Dispatchers.Unconfined), { null },
+            { code -> if (code == "0711719546658") throw IOException() else found[code] },
+            { listOf("Okami", "Okami HD") }, {},
+        )
+        var saves = 0
+        var backs = 0
+        lateinit var read: (String) -> Unit
+        lateinit var cover: (List<TextLine>?) -> Unit
+        show {
+            ScanScreen(
+                session, mapOf(ownedKey("Hades") to listOf("Steam", "Epic")), { saves++ }, { backs++ },
+                camera = { _, onBarcode, onCover, _ -> read = onBarcode; cover = onCover },
+            )
+        }
+        listOf("5030948123269", "4006381333931", "0711719546658", "0045496593940").forEach { code -> repeat(2) { read(code) } }
+        compose.onNodeWithText("Ya lo tienes en Steam, Epic").assertExists()
+        capture("escanear")
+
+        // La portada del código desconocido.
+        compose.onAllNodesWithText("Leer portada")[1].performClick()
+        compose.onNodeWithText("Enfoca la portada del juego con código 0045496593940 y pulsa «Leer portada»").assertExists()
+        compose.onAllNodesWithText("Leer portada")[0].performClick()
+        compose.onNodeWithText("Leyendo la portada. No muevas el móvil.").assertExists()
+        compose.runOnIdle { cover(listOf(TextLine("OKAMI", 90, 100), TextLine("PlayStation 2", 30, 10))) }
+        compose.onNodeWithText("Okami").assertExists()
+        capture("elegir-titulo")
+        compose.onNodeWithText("Okami").performClick()
+        compose.onNodeWithText("Guardar 3 juegos").performClick()
+        assertEquals(1, saves)
+
+        compose.onNodeWithContentDescription("Volver").performClick()
+        assertEquals(0, backs)
+        compose.onNodeWithText("Salir").performClick()
+        assertEquals(1, backs)
     }
 
     @Test fun `revisar los juegos repetidos`() {
@@ -734,7 +780,7 @@ class ScreensTest {
         show { AddGameScreen({ titles, _, _ -> added = titles }) {} }
         capture("anadir")
         compose.onNodeWithText("Título").performTextInput("Okami\n\n Ico ")
-        compose.onNodeWithText("Añadir 2 juegos").performClick()
+        compose.onNodeWithText("Añadir 2 juegos").performScrollTo().performClick()
         assertEquals(listOf("Okami", "Ico"), added)
     }
 

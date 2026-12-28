@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.mrsantazos.biblioteca.data.Barcode
 import com.mrsantazos.biblioteca.data.BibliotecaDatabase
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import kotlinx.coroutines.flow.first
@@ -58,6 +59,8 @@ class MigrationTest {
         assertEquals("Joya", item.game.notes)
         assertEquals("Físico · PS2", item.libraries.single())
         assertEquals(1L, repository.nextWithoutInfo()?.id) // La ficha se busca después.
+        repository.remember(Barcode("5030948123269", "Battlefield V", "PS4"))
+        assertEquals("Battlefield V", repository.barcode("5030948123269")?.title)
         db.close()
     }
 
@@ -74,4 +77,6 @@ class MigrationTest {
     @Test fun `actualizar desde la 0_4_4 conserva los datos`() = check(6)
 
     @Test fun `actualizar desde la 0_5_0 conserva los datos`() = check(7)
+
+    @Test fun `actualizar desde la 0_9_1 conserva los datos`() = check(8)
 }

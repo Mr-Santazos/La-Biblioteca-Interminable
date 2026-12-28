@@ -17,7 +17,7 @@ android {
         minSdk = 28 // Mínimo que admite el cambio de clave de firma (ver signing/README.md).
         targetSdk = 36
         // La versión se cambia solo aquí. El código crece con ella: 1.2.3 es 10203.
-        versionName = "0.9.1"
+        versionName = "0.10.0"
         versionCode = versionName!!.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
         // El traductor ocupa unos 15 MB por procesador: solo los de los móviles.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -60,6 +60,10 @@ dependencies {
     implementation(libs.coil.okhttp)
     implementation(libs.coroutines.android)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.barcode)
+    implementation(libs.mlkit.text)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.view)
 
     debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(platform(libs.compose.bom))

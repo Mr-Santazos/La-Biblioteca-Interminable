@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.10.0
+
+Añade juegos físicos escaneando el código de barras o la portada.
+
+- En «Añadir juego» hay un botón para escanear varios seguidos y revisar la lista antes de guardarla.
+- Si el código no se encuentra, se puede leer el título de la portada con una foto.
+- Los códigos ya identificados se recuerdan.
+
 ## 0.9.1
 
 El icono de la aplicación lleva la consola con los cartuchos sobre el BI.

@@ -24,16 +24,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.Store
-
-private val consoles = listOf(
-    "PS5", "PS4", "PS3", "PS2", "PS1", "PSP", "PS Vita", "Switch 2", "Switch", "Wii U", "Wii", "GameCube",
-    "Nintendo 64", "SNES", "NES", "3DS", "DS", "Game Boy", "Xbox Series", "Xbox One", "Xbox 360", "Xbox", "PC",
-)
+import com.mrsantazos.biblioteca.scan.consoles
 
 /** Alta a mano. Con un título por línea se pueden añadir varios de golpe. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AddGameScreen(onAdd: (titles: List<String>, store: Store, platform: String) -> Unit, onBack: () -> Unit) {
+fun AddGameScreen(
+    onAdd: (titles: List<String>, store: Store, platform: String) -> Unit,
+    onScan: () -> Unit = {},
+    onBack: () -> Unit,
+) {
     var text by rememberSaveable { mutableStateOf("") }
     var store by rememberSaveable { mutableStateOf(Store.PHYSICAL) }
     var platform by rememberSaveable { mutableStateOf("") }
@@ -48,6 +48,12 @@ fun AddGameScreen(onAdd: (titles: List<String>, store: Store, platform: String) 
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) { Text("Escanear juegos físicos") }
+            Text(
+                "Con el código de barras o una foto de la portada, varios seguidos. O escríbelo a mano:",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },

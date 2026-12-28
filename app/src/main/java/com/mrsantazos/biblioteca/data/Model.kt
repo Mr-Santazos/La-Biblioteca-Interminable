@@ -262,3 +262,12 @@ data class Account(
     val error: String? = null,
     val needsLogin: Boolean = false,
 )
+
+/** Un código de barras ya identificado, para no volver a buscarlo. */
+@Entity(tableName = "barcodes")
+data class Barcode(
+    /** Con 13 cifras. */
+    @PrimaryKey val code: String,
+    val title: String,
+    val platform: String,
+)

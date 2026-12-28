@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -37,6 +38,7 @@ import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.counts
 import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.looksEnglish
+import com.mrsantazos.biblioteca.scan.ownedKey
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.MissingNotice
 import com.mrsantazos.biblioteca.sync.readableMessage
@@ -55,6 +57,7 @@ import kotlinx.serialization.Serializable
 // No pueden ser privadas: la navegación las lee por reflexión y la aplicación se cerraría al abrirse.
 @Serializable internal object LibraryRoute
 @Serializable internal object AddRoute
+@Serializable internal object ScanRoute
 @Serializable internal object SameGamesRoute
 @Serializable internal object WishImportRoute
 @Serializable internal data class WishRoute(val source: String, val externalId: String)
@@ -288,8 +291,31 @@ fun BibliotecaNavigation(container: AppContainer) {
                 onBack = { nav.popBackStack() },
             )
         }
+        composable<ScanRoute> {
+            val session = viewModel { ScanModel(container, createSavedStateHandle()) }.session
+            val owned by remember {
+                repository.games.map { all ->
+                    all.filter { it.copies.isNotEmpty() }.associate { ownedKey(it.game.title) to it.libraries }
+                }.flowOn(Dispatchers.Default)
+            }.collectAsStateWithLifecycle(emptyMap())
+            val context = LocalContext.current.applicationContext
+            ScanScreen(
+                session = session,
+                owned = owned,
+                onSave = {
+                    writes.launch {
+                        val saved = session.saveReady()
+                        container.scheduler.fetchInfo()
+                        Toast.makeText(context, if (saved == 1) "1 juego guardado" else "$saved juegos guardados", Toast.LENGTH_LONG).show()
+                        if (session.games.value.isEmpty()) nav.popBackStack(LibraryRoute, false)
+                    }
+                },
+                onBack = { nav.popBackStack() },
+            )
+        }
         composable<AddRoute> {
             AddGameScreen(
+                onScan = { nav.navigate(ScanRoute) },
                 onAdd = { titles, store, platform ->
                     writes.launch {
                         val ids = titles.map { repository.addManual(it, store, platform) }

@@ -111,6 +111,10 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         gameId
     }
 
+    suspend fun barcode(code: String): Barcode? = dao.barcode(code)
+
+    suspend fun remember(barcode: Barcode) = dao.save(barcode)
+
     private suspend fun findOrCreateGame(title: String, coverUrl: String?, steamAppId: Long?): Long {
         val normalized = TitleNormalizer.normalize(title)
         val found = dao.findByTitle(normalized)

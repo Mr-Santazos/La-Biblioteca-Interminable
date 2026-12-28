@@ -24,6 +24,7 @@ import com.mrsantazos.biblioteca.info.SpanishDetails
 import com.mrsantazos.biblioteca.info.StoreLanguageClient
 import com.mrsantazos.biblioteca.info.Translator
 import com.mrsantazos.biblioteca.info.userAgentFor
+import com.mrsantazos.biblioteca.scan.BarcodeClient
 import com.mrsantazos.biblioteca.stores.AmazonClient
 import com.mrsantazos.biblioteca.stores.BattleNetClient
 import com.mrsantazos.biblioteca.stores.EaClient
@@ -86,6 +87,7 @@ class AppContainer(private val context: Context) {
     val steam by lazy { SteamClient(browserHttp) }
     val sourceHealth = SourceHealth()
     val gameInfo = GameInfoClient(http, health = sourceHealth)
+    val barcodes = BarcodeClient(http)
     val covers = CoverClient(http, health = sourceHealth)
     val coverFiles = CoverFiles(context, http)
     val storeSync by lazy {
