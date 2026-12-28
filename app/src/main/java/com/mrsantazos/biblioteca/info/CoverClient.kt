@@ -18,16 +18,17 @@ import okhttp3.Request
 
 data class CoverOption(val title: String, val url: String, val source: String)
 
-/** Busca carátulas por título en las webs de Steam, GOG, Nintendo y Wikipedia. Ninguna pide clave. */
+/** Busca carátulas por título en las webs de Steam, GOG, Xbox, Nintendo y Wikipedia. Ninguna pide clave. */
 class CoverClient(
     private val http: OkHttpClient,
     private val steamUrl: String = "https://store.steampowered.com",
     private val steamApiUrl: String = "https://api.steampowered.com",
     private val gogUrl: String = "https://catalog.gog.com",
+    private val xboxUrl: String = "https://displaycatalog.mp.microsoft.com",
     private val nintendoUrl: String = "https://searching.nintendo-europe.com",
     private val wikipediaUrl: String = "https://en.wikipedia.org",
 ) {
-    private val sources: List<suspend (String) -> List<CoverOption>> = listOf(::steam, ::gog, ::nintendo, ::wikipedia)
+    private val sources: List<suspend (String) -> List<CoverOption>> = listOf(::steam, ::gog, ::xbox, ::nintendo, ::wikipedia)
 
     /** La primera cuyo título coincide. Se prueba con el título completo y después sin plataforma ni edición. */
     suspend fun find(title: String): String? {
@@ -85,6 +86,29 @@ class CoverClient(
             addQueryParameter("order", "desc:score")
             addQueryParameter("productType", "in:game,pack")
         }["products"].items.mapNotNull { option(it["title"], it["coverVertical"], "GOG") }
+
+    /** La tienda de Microsoft: juegos de Xbox y de Windows. */
+    private suspend fun xbox(term: String): List<CoverOption> {
+        val ids = get("$xboxUrl/v7.0/productFamilies/autosuggest") {
+            addQueryParameter("market", "ES")
+            addQueryParameter("languages", "es-ES")
+            addQueryParameter("query", term)
+            addQueryParameter("productFamilyNames", "Games")
+            addQueryParameter("topProducts", "10")
+        }["Results"].items.flatMap { it["Products"].items }.map { it["ProductId"].text }.filter { it.isNotEmpty() }
+        if (ids.isEmpty()) return emptyList()
+        return get("$xboxUrl/v7.0/products") {
+            addQueryParameter("bigIds", ids.joinToString(","))
+            addQueryParameter("market", "ES")
+            addQueryParameter("languages", "es-ES")
+            addQueryParameter("fieldsTemplate", "browse")
+        }["Products"].items.mapNotNull { product ->
+            val details = product["LocalizedProperties"].items.firstOrNull()
+            val poster = details["Images"].items.find { it["ImagePurpose"].text == "Poster" }
+            // El original pesa varios megas.
+            option(details["ProductTitle"], poster["Uri"], "Xbox")?.let { it.copy(url = "${it.url}?w=600") }
+        }
+    }
 
     private suspend fun nintendo(term: String): List<CoverOption> =
         get("$nintendoUrl/es/select") {

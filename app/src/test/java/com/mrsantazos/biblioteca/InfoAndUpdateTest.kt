@@ -66,7 +66,7 @@ class InfoAndUpdateTest {
         assertNull(info.find("No existe", null))
     }
 
-    private val covers get() = CoverClient(http, server.url, server.url, server.url, server.url, server.url)
+    private val covers get() = CoverClient(http, server.url, server.url, server.url, server.url, server.url, server.url)
 
     @Test fun `la caratula se busca sin la edicion ni la plataforma`() = runBlocking {
         server.on("/v1/catalog") {
@@ -97,8 +97,17 @@ class InfoAndUpdateTest {
                 "library_capsule":"a.jpg"}},{"appid":8,"assets":{}}]}}""",
         )
         server.on("/es/select", """{"response":{"docs":[{"title":"Zelda","image_url_sq_s":"//img/z.jpg"},{"title":"X"}]}}""")
+        server.on("/v7.0/productFamilies/autosuggest", """{"Results":[{"Products":[{"ProductId":"A1"},{"ProductId":"B2"}]}]}""")
+        server.on(
+            "/v7.0/products",
+            """{"Products":[{"LocalizedProperties":[{"ProductTitle":"Zelda-no","Images":[
+                {"ImagePurpose":"Logo","Uri":"//img/logo"},{"ImagePurpose":"Poster","Uri":"//img/poster"}]}]},
+                {"LocalizedProperties":[{"ProductTitle":"Sin cartel","Images":[]}]}]}""",
+        )
         val found = covers.options("Zelda")
-        assertEquals(listOf("Steam", "Nintendo"), found.map { it.source })
+        assertEquals(listOf("Steam", "Xbox", "Nintendo"), found.map { it.source })
+        assertEquals("A1,B2", server.last("/v7.0/products").url.queryParameter("bigIds"))
+        assertEquals("https://img/poster?w=600", found[1].url)
         assertEquals("https://img/z.jpg", found.last().url)
     }
 

@@ -128,7 +128,8 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
     }
 
     private fun merged(from: Game, into: Game) = into.copy(
-        coverUrl = into.coverUrl ?: from.coverUrl,
+        coverUrl = coverOwner(from, into).coverUrl,
+        coverChosen = coverOwner(from, into).coverChosen,
         steamAppId = into.steamAppId ?: from.steamAppId,
         played = from.played || into.played,
         completed = from.completed || into.completed,
@@ -136,6 +137,13 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         metacritic = into.metacritic ?: from.metacritic,
         notes = listOf(into.notes, from.notes).filter { it.isNotBlank() }.distinct().joinToString("\n\n"),
     )
+
+    /** Gana la carátula elegida a mano. */
+    private fun coverOwner(from: Game, into: Game) = when {
+        into.coverChosen -> into
+        from.coverChosen || into.coverUrl == null -> from
+        else -> into
+    }
 
     fun merges(gameId: Long) = dao.observeMerges(gameId)
 
@@ -159,6 +167,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.update(
             current.game.copy(
                 coverUrl = restored { it.coverUrl },
+                coverChosen = restored { it.coverChosen },
                 steamAppId = restored { it.steamAppId },
                 played = restored { it.played },
                 completed = restored { it.completed },

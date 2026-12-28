@@ -1,11 +1,14 @@
 package com.mrsantazos.biblioteca.ui
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -31,6 +34,7 @@ import java.io.IOException
 @Serializable internal object AddRoute
 @Serializable internal object AccountsRoute
 @Serializable internal data class GameRoute(val id: Long)
+@Serializable internal data class CoverWebRoute(val id: Long, val title: String)
 @Serializable internal data class LoginRoute(val store: String)
 
 /** Las escrituras viven más que la pantalla: salir enseguida no debe perder el último cambio. */
@@ -69,12 +73,44 @@ fun BibliotecaNavigation(container: AppContainer) {
                 repository.games.map { all -> all.map(GameWithCopies::game).filter { it.id != id } }
             }.collectAsStateWithLifecycle(emptyList())
             val merges by remember(id) { repository.merges(id) }.collectAsStateWithLifecycle(emptyList())
+            val context = LocalContext.current.applicationContext
             val actions = remember(id) {
-                RepositoryGameActions(id, container, onGone = { nav.popBackStack(LibraryRoute, false) }) { other ->
-                    nav.navigate(GameRoute(other)) { popUpTo(LibraryRoute) }
-                }
+                RepositoryGameActions(
+                    id,
+                    container,
+                    onGone = { nav.popBackStack(LibraryRoute, false) },
+                    onMerged = { other -> nav.navigate(GameRoute(other)) { popUpTo(LibraryRoute) } },
+                    onGoogle = { nav.navigate(CoverWebRoute(id, it)) },
+                    onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
+                )
             }
             item?.let { GameScreen(it, info, others, merges, actions, onBack = { nav.popBackStack() }) }
+        }
+        composable<CoverWebRoute> { entry ->
+            val route = entry.toRoute<CoverWebRoute>()
+            val scope = rememberCoroutineScope()
+            var state by remember { mutableStateOf(LoginState()) }
+            CoverWebScreen(
+                title = route.title,
+                working = state.working,
+                error = state.error,
+                onPick = { url ->
+                    if (!state.working) {
+                        state = LoginState(working = true)
+                        scope.launch {
+                            state = try {
+                                repository.chooseCover(route.id, container.coverFiles.fromWeb(url))
+                                container.scheduler.fetchInfo()
+                                nav.popBackStack()
+                                LoginState(working = true)
+                            } catch (e: IOException) {
+                                LoginState(error = readableMessage(e))
+                            }
+                        }
+                    }
+                },
+                onBack = { nav.popBackStack() },
+            )
         }
         composable<AddRoute> {
             AddGameScreen(
@@ -150,6 +186,8 @@ private class RepositoryGameActions(
     private val container: AppContainer,
     private val onGone: () -> Unit,
     private val onMerged: (Long) -> Unit,
+    private val onGoogle: (title: String) -> Unit,
+    private val onError: (String) -> Unit,
 ) : GameActions {
     private fun write(block: suspend LibraryRepository.() -> Unit) {
         writes.launch { container.repository.block() }
@@ -182,6 +220,17 @@ private class RepositoryGameActions(
         chooseCover(id, url)
         container.scheduler.fetchInfo()
     }
+
+    override fun useDevicePhoto(uri: Uri) = write {
+        try {
+            chooseCover(id, container.coverFiles.fromDevice(uri))
+            container.scheduler.fetchInfo()
+        } catch (e: IOException) {
+            onError(readableMessage(e))
+        }
+    }
+
+    override fun searchCoverOnGoogle(title: String) = onGoogle(title)
 
     override fun mergeInto(other: Long) = write {
         merge(id, other)

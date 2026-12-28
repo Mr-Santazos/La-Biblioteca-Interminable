@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.8
+
+Pon la carátula que quieras: desde Google o con una foto del móvil.
+
+- «Cambiar la carátula» permite buscar en Google Imágenes, solo con imágenes verticales, y usar una foto guardada en el móvil.
+- Busca carátulas también en la tienda de Xbox y Windows.
+
 ## 0.2.7
 
 Encuentra más carátulas, deja elegirlas a mano y permite desunir juegos.

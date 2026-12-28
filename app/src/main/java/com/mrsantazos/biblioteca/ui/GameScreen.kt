@@ -1,5 +1,8 @@
 package com.mrsantazos.biblioteca.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -86,6 +90,8 @@ interface GameActions {
     fun unmerge(merge: Merge)
     suspend fun findCovers(text: String): List<CoverOption>
     fun chooseCover(url: String)
+    fun useDevicePhoto(uri: Uri)
+    fun searchCoverOnGoogle(title: String)
     fun deleteCopy(copy: Copy)
     fun deleteGame()
 }
@@ -254,17 +260,37 @@ private fun UnmergeDialog(item: GameWithCopies, merges: List<Merge>, onDismiss: 
 
 @Composable
 private fun CoverDialog(title: String, onDismiss: () -> Unit, actions: GameActions) {
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            actions.useDevicePhoto(uri)
+            onDismiss()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Cambiar la carátula") },
-        text = { CoverPicker(title, actions::findCovers) { actions.chooseCover(it); onDismiss() } },
+        text = {
+            CoverPicker(
+                title = title,
+                findCovers = actions::findCovers,
+                onChoose = { actions.chooseCover(it); onDismiss() },
+                onGoogle = { actions.searchCoverOnGoogle(it); onDismiss() },
+                onDevice = { gallery.launch("image/*") },
+            )
+        },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }
 
 @Composable
-fun CoverPicker(title: String, findCovers: suspend (String) -> List<CoverOption>, onChoose: (String) -> Unit) {
+fun CoverPicker(
+    title: String,
+    findCovers: suspend (String) -> List<CoverOption>,
+    onChoose: (String) -> Unit,
+    onGoogle: (String) -> Unit,
+    onDevice: () -> Unit,
+) {
     var text by rememberSaveable { mutableStateOf(title) }
     var search by rememberSaveable { mutableStateOf(title) }
     var found by remember { mutableStateOf<List<CoverOption>?>(null) }
@@ -291,11 +317,15 @@ fun CoverPicker(title: String, findCovers: suspend (String) -> List<CoverOption>
             },
             modifier = Modifier.fillMaxWidth(),
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onGoogle(text) }, modifier = Modifier.weight(1f)) { Text("Google") }
+            OutlinedButton(onClick = onDevice, modifier = Modifier.weight(1f)) { Text("Foto del móvil") }
+        }
         val options = found
         when {
             error != null -> Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
             options == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            options.isEmpty() -> Text("No hay ninguna. Prueba con un título más corto o en inglés.")
+            options.isEmpty() -> Text("No hay ninguna. Prueba con un título más corto o en inglés, o búscala en Google.")
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

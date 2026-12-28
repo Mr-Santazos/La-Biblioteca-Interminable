@@ -1,5 +1,6 @@
 package com.mrsantazos.biblioteca
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import com.mrsantazos.biblioteca.ui.GameScreen
 import com.mrsantazos.biblioteca.ui.LibraryFilter
 import com.mrsantazos.biblioteca.ui.LibraryScreen
 import com.mrsantazos.biblioteca.ui.LibraryState
+import com.mrsantazos.biblioteca.ui.UseImageDialog
 import com.mrsantazos.biblioteca.update.Update
 import com.mrsantazos.biblioteca.update.UpdateState
 import org.junit.Assert.assertEquals
@@ -218,6 +220,8 @@ class ScreensTest {
             override fun unmerge(merge: Merge) { unmerged = merge }
             override suspend fun findCovers(text: String) = emptyList<CoverOption>()
             override fun chooseCover(url: String) = Unit
+            override fun useDevicePhoto(uri: Uri) = Unit
+            override fun searchCoverOnGoogle(title: String) = Unit
             override fun setPlayed(played: Boolean) = Unit
             override fun setCompleted(completed: Boolean) = Unit
             override fun setRating(rating: Int) { rated = rating }
@@ -254,10 +258,20 @@ class ScreensTest {
         assertEquals(1L, unmerged?.id)
     }
 
+    @Test fun `antes de usar una imagen de internet se ve y se confirma`() {
+        var used = false
+        show { UseImageDialog("https://img/x.jpg", { used = true }) {} }
+        captureDialog("usar-imagen")
+        compose.onNodeWithText("Usar").performClick()
+        assertEquals(true, used)
+    }
+
     // Sin su ventana: el simulador se queda colgado con un campo de texto dentro de un diálogo.
     @Test fun `se puede buscar y elegir una caratula`() {
         val searches = mutableListOf<String>()
         var chosen = ""
+        var google = ""
+        var device = false
         show {
             CoverPicker(
                 "Hades",
@@ -269,7 +283,10 @@ class ScreensTest {
                         else -> throw IOException()
                     }
                 },
-            ) { chosen = it }
+                onChoose = { chosen = it },
+                onGoogle = { google = it },
+                onDevice = { device = true },
+            )
         }
         capture("caratulas")
         compose.onNodeWithText("Hades II").performClick()
@@ -277,6 +294,10 @@ class ScreensTest {
         compose.onNodeWithText("Buscar por título").performTextReplacement("Nada")
         compose.onNodeWithContentDescription("Buscar").performClick()
         compose.onNodeWithText("No hay ninguna", substring = true).assertExists()
+        compose.onNodeWithText("Google").performClick()
+        compose.onNodeWithText("Foto del móvil").performClick()
+        assertEquals("Nada", google)
+        assertEquals(true, device)
         compose.onNodeWithText("Buscar por título").performTextReplacement("Fallo")
         compose.onNodeWithContentDescription("Buscar").performClick()
         compose.onAllNodesWithText("Hades II").assertCountEquals(0)

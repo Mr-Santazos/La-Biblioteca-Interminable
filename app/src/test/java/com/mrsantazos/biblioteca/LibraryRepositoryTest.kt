@@ -167,6 +167,20 @@ class LibraryRepositoryTest {
         assertNull(repository.nextWithoutInfo())
     }
 
+    @Test fun `al unir gana la caratula elegida a mano y al desunir vuelve`() = runBlocking {
+        val a = repository.addManual("Uno", Store.PHYSICAL, "PS2")
+        val b = repository.addManual("Otro", Store.PHYSICAL, "PS2")
+        repository.chooseCover(a, "file:///mia.webp")
+        repository.setCheckedCover(b, "https://img/b.jpg")
+        repository.merge(a, b)
+        assertEquals("file:///mia.webp", repository.currentGame(b)?.coverUrl)
+        assertEquals(true, repository.currentGame(b)?.coverChosen)
+        repository.unmerge(repository.merges(b).first().single().id)
+        assertEquals("https://img/b.jpg", repository.currentGame(b)?.coverUrl)
+        assertEquals(false, repository.currentGame(b)?.coverChosen)
+        assertEquals("file:///mia.webp", repository.currentGame(a)?.coverUrl)
+    }
+
     @Test fun `la caratula de la tienda llega a un juego ya conocido`() = runBlocking {
         repository.applySync(Store.EPIC, library(ExternalGame("a", "Control")))
         repository.applySync(Store.EPIC, library(ExternalGame("a", "Control", coverUrl = "https://img/c.jpg")))
