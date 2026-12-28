@@ -84,6 +84,7 @@ interface GameActions {
     fun setNotes(notes: String)
     fun setMetacritic(score: Int?)
     fun setHidden(hidden: Boolean)
+    fun setQueued(queued: Boolean)
     fun rename(title: String)
     fun mergeInto(other: Long)
     fun split(copy: Copy)
@@ -172,8 +173,12 @@ fun GameScreen(
                     ToggleChip("Jugado", game.played) { actions.setPlayed(!game.played) }
                     ToggleChip("Completado", game.completed) { actions.setCompleted(!game.completed) }
                 }
+                val queued = game.queuePosition != null
+                ToggleChip("En próximos juegos", queued) { actions.setQueued(!queued) }
                 StarPicker(game.rating, actions::setRating)
             }
+
+            DurationSection(game)
 
             Column {
                 Text("En tus bibliotecas", style = MaterialTheme.typography.titleMedium)
@@ -212,6 +217,33 @@ fun GameScreen(
         GameDialog.UNMERGE -> UnmergeDialog(item, undoable, { dialog = null }, actions)
         GameDialog.COVER -> CoverDialog(game.title, { dialog = null }, actions)
         null -> Unit
+    }
+}
+
+@Composable
+private fun DurationSection(game: Game) {
+    val times = listOf("Historia" to game.durationMain, "Con extras" to game.durationExtra, "Al 100 %" to game.durationFull)
+        .mapNotNull { (label, minutes) -> minutes?.let { label to it } }
+    if (times.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Duración estimada", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            times.forEach { (label, minutes) ->
+                Column {
+                    Text(formatDuration(minutes), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Text(
+            "Según HowLongToBeat",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

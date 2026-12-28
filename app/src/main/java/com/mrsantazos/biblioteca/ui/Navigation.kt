@@ -4,15 +4,19 @@ import android.Manifest
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -25,20 +29,24 @@ import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.readableMessage
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import java.io.IOException
 
 // No pueden ser privadas: la navegación las lee por reflexión y la aplicación se cerraría al abrirse.
 @Serializable internal object LibraryRoute
 @Serializable internal object AddRoute
 @Serializable internal object AccountsRoute
+@Serializable internal object WishImportRoute
 @Serializable internal data class GameRoute(val id: Long)
 @Serializable internal data class CoverWebRoute(val id: Long, val title: String)
 @Serializable internal data class LoginRoute(val store: String)
@@ -68,19 +76,51 @@ fun BibliotecaNavigation(container: AppContainer) {
             val state by library.state.collectAsStateWithLifecycle()
             val filter by library.filter.collectAsStateWithLifecycle()
             val update by container.updater.state.collectAsStateWithLifecycle()
-            LibraryScreen(
-                state = state,
-                filter = filter,
-                syncing = syncing,
-                update = update,
-                onUpdate = container.updater::install,
-                onFilter = library::setFilter,
-                onOpenGame = { nav.navigate(GameRoute(it)) },
-                onHide = library::setHidden,
-                onAdd = { nav.navigate(AddRoute) },
-                onAccounts = { nav.navigate(AccountsRoute) },
-                download = download,
-                onContinueDownload = continueDownload,
+            var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
+            BackHandler(tab != HomeTab.LIBRARY) { tab = HomeTab.LIBRARY }
+            val bar = @Composable { HomeBar(tab) { tab = it } }
+            when (tab) {
+                HomeTab.LIBRARY -> LibraryScreen(
+                    state = state,
+                    filter = filter,
+                    syncing = syncing,
+                    update = update,
+                    onUpdate = container.updater::install,
+                    onFilter = library::setFilter,
+                    onOpenGame = { nav.navigate(GameRoute(it)) },
+                    onHide = library::setHidden,
+                    onAdd = { nav.navigate(AddRoute) },
+                    onAccounts = { nav.navigate(AccountsRoute) },
+                    download = download,
+                    onContinueDownload = continueDownload,
+                    onQueue = library::setQueued,
+                    bottomBar = bar,
+                )
+                HomeTab.QUEUE -> {
+                    val queue by remember {
+                        repository.games.map { all ->
+                            all.filter { it.game.queuePosition != null }.sortedBy { it.game.queuePosition }
+                        }
+                    }.collectAsStateWithLifecycle(emptyList())
+                    QueueScreen(
+                        games = queue,
+                        onOpenGame = { nav.navigate(GameRoute(it)) },
+                        onMove = { id, up -> writes.launch { repository.moveInQueue(id, up) } },
+                        onRemove = { library.setQueued(it, false) },
+                        bottomBar = bar,
+                    )
+                }
+                HomeTab.WISHES -> WishTab(container, onImport = { nav.navigate(WishImportRoute) }, bottomBar = bar)
+            }
+        }
+        composable<WishImportRoute> {
+            WishImportScreen(
+                parse = container.instantGaming::parse,
+                onImport = { wishes ->
+                    writes.launch { container.wishlist.import(wishes) }
+                    nav.popBackStack()
+                },
+                onBack = { nav.popBackStack() },
             )
         }
         composable<GameRoute> { entry ->
@@ -201,6 +241,24 @@ fun BibliotecaNavigation(container: AppContainer) {
     }
 }
 
+@Composable
+private fun WishTab(container: AppContainer, onImport: () -> Unit, bottomBar: @Composable () -> Unit) {
+    val repository = container.repository
+    val games by remember {
+        combine(repository.wishes, repository.games) { wishes, games ->
+            WishedGame.group(wishes, games.filter { it.copies.isNotEmpty() }.mapTo(HashSet()) { it.game.normalizedTitle })
+        }.flowOn(Dispatchers.Default)
+    }.collectAsStateWithLifecycle(emptyList())
+    val status by repository.wishStatus.collectAsStateWithLifecycle(null)
+    val refreshing by container.wishlist.refreshing.collectAsStateWithLifecycle()
+    val browser = LocalUriHandler.current
+    val refresh: () -> Unit = { writes.launch { container.wishlist.refresh() } }
+    // La primera vez se trae sola. Después, con la sincronización diaria o a mano.
+    val never = status?.none { it.source == WishSource.STEAM } == true
+    LaunchedEffect(never) { if (never) refresh() }
+    WishScreen(games, status.orEmpty(), refreshing, refresh, onImport, browser::openUri, bottomBar)
+}
+
 private class RepositoryGameActions(
     private val id: Long,
     private val container: AppContainer,
@@ -219,6 +277,7 @@ private class RepositoryGameActions(
     override fun setNotes(notes: String) = write { setNotes(id, notes) }
     override fun setMetacritic(score: Int?) = write { setMetacritic(id, score) }
     override fun setHidden(hidden: Boolean) = write { setHidden(id, hidden) }
+    override fun setQueued(queued: Boolean) = write { setQueued(id, queued) }
     override suspend fun findCovers(text: String) = container.covers.options(text)
 
     override fun rename(title: String) = write {

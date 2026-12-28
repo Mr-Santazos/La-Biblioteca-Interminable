@@ -12,8 +12,10 @@ import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.mrsantazos.biblioteca.data.BibliotecaDatabase
 import com.mrsantazos.biblioteca.data.LibraryRepository
+import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.CoverFiles
+import com.mrsantazos.biblioteca.info.DurationClient
 import com.mrsantazos.biblioteca.info.GameInfoClient
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.info.userAgentFor
@@ -23,6 +25,7 @@ import com.mrsantazos.biblioteca.stores.EaClient
 import com.mrsantazos.biblioteca.stores.EpicClient
 import com.mrsantazos.biblioteca.stores.GogClient
 import com.mrsantazos.biblioteca.stores.HumbleClient
+import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import com.mrsantazos.biblioteca.stores.ItchClient
 import com.mrsantazos.biblioteca.stores.KeystoreCredentialStore
 import com.mrsantazos.biblioteca.stores.NintendoClient
@@ -32,12 +35,13 @@ import com.mrsantazos.biblioteca.stores.UbisoftClient
 import com.mrsantazos.biblioteca.stores.WebViewCookies
 import com.mrsantazos.biblioteca.stores.XboxClient
 import com.mrsantazos.biblioteca.sync.StoreSync
+import com.mrsantazos.biblioteca.sync.WishlistSync
 import com.mrsantazos.biblioteca.sync.WorkScheduler
 import com.mrsantazos.biblioteca.update.UpdateClient
 import com.mrsantazos.biblioteca.update.Updater
-import kotlinx.coroutines.MainScope
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
+import kotlinx.coroutines.MainScope
 
 class BibliotecaApp : Application(), SingletonImageLoader.Factory {
     val container by lazy { AppContainer(this) }
@@ -89,6 +93,11 @@ class AppContainer(private val context: Context) {
                 NintendoClient(browserHttp), HumbleClient(browserHttp), ItchClient(http),
             ),
         )
+    }
+    val durations = DurationClient(http, sourceHealth)
+    val instantGaming by lazy { InstantGamingClient(browserHttp) }
+    val wishlist by lazy {
+        WishlistSync(repository, { storeSync.session(Store.STEAM) }, { steam.wishlist(it) }, { instantGaming.refresh(it) })
     }
     val scheduler by lazy { WorkScheduler(context) }
 

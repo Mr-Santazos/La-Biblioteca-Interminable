@@ -1,17 +1,21 @@
 package com.mrsantazos.biblioteca.stores
 
 import com.mrsantazos.biblioteca.data.Store
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
+import com.mrsantazos.biblioteca.data.Wish
+import com.mrsantazos.biblioteca.data.WishSource
+import com.mrsantazos.biblioteca.info.steamCover
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
 import java.util.Base64
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /**
  * Biblioteca de Steam mediante GetOwnedGames de su Web API.
@@ -103,6 +107,40 @@ class SteamClient(
             )
         }
         return StoreLibrary(games, games.mapTo(HashSet()) { it.externalId })
+    }
+
+    /** La lista de deseos, con los precios de España. */
+    suspend fun wishlist(credentials: Credentials): List<Wish> {
+        val answer = call("IWishlistService/GetWishlist/v1", credentials) {
+            addQueryParameter("steamid", credentials.accountId)
+        }
+        val ids = parseJson(answer, "Steam")["response"]["items"].items.mapNotNull { it["appid"].text.toLongOrNull() }
+        return ids.chunked(50).flatMap { chunk ->
+            val query = chunk.joinToString(",") { """{"appid":$it}""" }
+            val url = "$apiUrl/IStoreBrowseService/GetItems/v1/".toHttpUrl().newBuilder().addQueryParameter(
+                "input_json",
+                """{"ids":[$query],"context":{"language":"spanish","country_code":"ES"},""" +
+                    """"data_request":{"include_assets":true,"include_basic_info":true}}""",
+            ).build()
+            http.fetchJson(Request.Builder().url(url).build())["response"]["store_items"].items.mapNotNull(::wish)
+        }
+    }
+
+    private fun wish(item: JsonElement): Wish? {
+        val id = item["appid"].text
+        val offer = item["best_purchase_option"]
+        val price = offer["final_price_in_cents"].text.toIntOrNull()
+        if (id.isEmpty() || item["name"].text.isBlank()) return null
+        return Wish(
+            source = WishSource.STEAM,
+            externalId = id,
+            title = item["name"].text,
+            url = "https://store.steampowered.com/app/$id",
+            coverUrl = steamCover(item),
+            price = price,
+            fullPrice = offer["original_price_in_cents"].text.toIntOrNull() ?: price,
+            free = item["is_free"].text == "true",
+        )
     }
 
     private suspend fun call(

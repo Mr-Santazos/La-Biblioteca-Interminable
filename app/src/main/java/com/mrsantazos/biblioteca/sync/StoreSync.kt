@@ -52,6 +52,12 @@ class StoreSync(
         repository.unlink(store)
     }
 
+    /** La sesión de una tienda enlazada, renovada si hace falta. Nulo si no está enlazada. */
+    suspend fun session(store: Store): Credentials? = mutex.withLock {
+        val saved = credentials.get(store) ?: return null
+        client(store).refresh(saved).also { if (it != saved) credentials.save(store, it) }
+    }
+
     suspend fun syncAll() = mutex.withLock {
         repository.linkedAccounts().forEach { sync(it) }
     }

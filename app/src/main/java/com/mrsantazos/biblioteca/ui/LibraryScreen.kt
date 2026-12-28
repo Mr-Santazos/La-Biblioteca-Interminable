@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -80,8 +82,11 @@ fun LibraryScreen(
     onAccounts: () -> Unit,
     download: InfoProgress? = null,
     onContinueDownload: () -> Unit = {},
+    onQueue: (id: Long, queued: Boolean) -> Unit = { _, _ -> },
+    bottomBar: @Composable () -> Unit = {},
 ) {
     Scaffold(
+        bottomBar = bottomBar,
         floatingActionButton = {
             if (state.total > 0) {
                 ExtendedFloatingActionButton(
@@ -114,7 +119,7 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    items(state.games, key = { it.game.id }) { GameCard(it, { hidden -> onHide(it.game.id, hidden) }) { onOpenGame(it.game.id) } }
+                    items(state.games, key = { it.game.id }) { GameCard(it, { hidden -> onHide(it.game.id, hidden) }, { queued -> onQueue(it.game.id, queued) }) { onOpenGame(it.game.id) } }
                 }
             }
         }
@@ -175,7 +180,7 @@ private fun Header(
             Text("La Biblioteca Interminable", style = MaterialTheme.typography.titleLarge)
             if (state.total > 0) {
                 Text(
-                    "${counted(state.total, "juego")}, ${counted(state.completed, "completado")}",
+                    "${counted(state.total, "juego")}, ${state.halfway} a medias, ${counted(state.completed, "completado")}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -224,8 +229,14 @@ private fun Header(
         ChoiceChip("Estado", Progress.entries, filter.progress, { it.label }) { value ->
             onFilter { it.copy(progress = value) }
         }
-        ChoiceChip("Biblioteca", state.stores, filter.store, { it.label }) { value ->
-            onFilter { it.copy(store = value) }
+        ChoiceChip("Biblioteca", state.stores, filter.stores, { it.label }) { value ->
+            onFilter { it.copy(stores = value) }
+        }
+        if (state.genres.isNotEmpty()) {
+            ChoiceChip("Género", state.genres, filter.genres, { it }) { value -> onFilter { it.copy(genres = value) } }
+        }
+        ChoiceChip("Duración", DurationRange.entries, filter.durations, { it.label }) { value ->
+            onFilter { it.copy(durations = value) }
         }
         SortChip(filter.sortBy) { value -> onFilter { it.copy(sortBy = value) } }
         if (state.hidden > 0 || filter.hidden) {
@@ -238,20 +249,34 @@ private fun Header(
     }
 }
 
-/** Filtro desplegable; volver a elegir "Todos" lo quita. */
+/** Filtro desplegable con varias opciones a la vez. No se cierra al elegir, para poder seguir marcando. */
 @Composable
-private fun <T> ChoiceChip(name: String, options: List<T>, selected: T?, label: (T) -> String, onSelect: (T?) -> Unit) {
+private fun <T> ChoiceChip(name: String, options: List<T>, selected: Set<T>, label: (T) -> String, onSelect: (Set<T>) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         FilterChip(
-            selected = selected != null,
+            selected = selected.isNotEmpty(),
             onClick = { open = true },
-            label = { Text(selected?.let(label) ?: name) },
+            label = {
+                Text(
+                    when (selected.size) {
+                        0 -> name
+                        1 -> label(selected.first())
+                        else -> "$name (${selected.size})"
+                    },
+                )
+            },
         )
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Todos") }, onClick = { onSelect(null); open = false })
+            DropdownMenuItem(text = { Text("Todos") }, onClick = { onSelect(emptySet()); open = false })
             options.forEach { option ->
-                DropdownMenuItem(text = { Text(label(option)) }, onClick = { onSelect(option); open = false })
+                val checked = option in selected
+                DropdownMenuItem(
+                    text = { Text(label(option)) },
+                    leadingIcon = { Checkbox(checked, onCheckedChange = null) },
+                    onClick = { onSelect(if (checked) selected - option else selected + option) },
+                    modifier = Modifier.semantics { this.selected = checked },
+                )
             }
         }
     }
@@ -271,7 +296,7 @@ private fun SortChip(selected: SortBy, onSelect: (SortBy) -> Unit) {
 }
 
 @Composable
-private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onClick: () -> Unit) {
+private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onQueue: (Boolean) -> Unit, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val game = item.game
     val shape = RoundedCornerShape(6.dp)
@@ -284,6 +309,11 @@ private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onClick: (
         ),
     ) {
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            val queued = game.queuePosition != null
+            DropdownMenuItem(
+                text = { Text(if (queued) "Quitar de próximos" else "Añadir a próximos") },
+                onClick = { menu = false; onQueue(!queued) },
+            )
             DropdownMenuItem(
                 text = { Text(if (game.hidden) "Volver a mostrar" else "Ocultar") },
                 onClick = { menu = false; onHide(!game.hidden) },

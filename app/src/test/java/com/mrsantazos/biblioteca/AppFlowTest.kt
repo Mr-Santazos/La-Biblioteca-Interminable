@@ -40,7 +40,7 @@ class AppFlowTest {
         compose.waitUntilAtLeastOneExists(hasText("Físico · PS2"), 10_000)
         compose.onNodeWithText("Completado").performClick()
         compose.onNodeWithContentDescription("Volver").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("1 juego, 1 completado"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("1 juego, 0 a medias, 1 completado"), 10_000)
 
         compose.onNodeWithText("Cuentas").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Buscar la información que falta"), 10_000)

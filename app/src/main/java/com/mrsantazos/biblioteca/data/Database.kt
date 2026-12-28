@@ -29,14 +29,14 @@ interface LibraryDao {
     suspend fun findByTitle(normalized: String): Game?
 
     @Query(
-        "SELECT * FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL) AND hidden = 0 " +
+        "SELECT * FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL OR durationCheckedAt IS NULL) AND hidden = 0 " +
             "AND id > :after ORDER BY id LIMIT 1",
     )
     suspend fun nextWithoutInfo(after: Long): Game?
 
     @Query(
-        "SELECT COUNT(*) AS total, COUNT(CASE WHEN infoCheckedAt IS NULL OR coverCheckedAt IS NULL THEN 1 END) AS pending " +
-            "FROM games WHERE hidden = 0",
+        "SELECT COUNT(*) AS total, COUNT(CASE WHEN infoCheckedAt IS NULL OR coverCheckedAt IS NULL " +
+            "OR durationCheckedAt IS NULL THEN 1 END) AS pending FROM games WHERE hidden = 0",
     )
     fun observeInfoCount(): Flow<InfoCount>
 
@@ -46,6 +46,40 @@ interface LibraryDao {
             "WHERE metacritic IS NULL OR id NOT IN (SELECT gameId FROM game_info)",
     )
     suspend fun retryMissingInfo()
+
+    @Query("UPDATE games SET durationCheckedAt = NULL WHERE durationMain IS NULL")
+    suspend fun retryMissingDurations()
+
+    @Query(
+        "UPDATE games SET durationMain = COALESCE(:main, durationMain), durationExtra = COALESCE(:extra, durationExtra), " +
+            "durationFull = COALESCE(:full, durationFull), durationCheckedAt = :now WHERE id = :id",
+    )
+    suspend fun setDuration(id: Long, main: Int?, extra: Int?, full: Int?, now: Long)
+
+    @Query("SELECT * FROM games WHERE queuePosition IS NOT NULL ORDER BY queuePosition, id")
+    suspend fun queue(): List<Game>
+
+    @Query("UPDATE games SET queuePosition = :position WHERE id = :id")
+    suspend fun setQueuePosition(id: Long, position: Int?)
+
+    @Query("SELECT * FROM wishes")
+    fun observeWishes(): Flow<List<Wish>>
+
+    @Query("SELECT * FROM wishes WHERE source = :source")
+    suspend fun wishes(source: WishSource): List<Wish>
+
+    @Query("DELETE FROM wishes WHERE source = :source")
+    suspend fun deleteWishes(source: WishSource)
+
+    @Upsert suspend fun saveWishes(wishes: List<Wish>)
+
+    @Query("SELECT * FROM wish_status")
+    fun observeWishStatus(): Flow<List<WishStatus>>
+
+    @Query("SELECT * FROM wish_status WHERE source = :source")
+    suspend fun wishStatus(source: WishSource): WishStatus?
+
+    @Upsert suspend fun save(status: WishStatus)
 
     /** Repasar las que ya están descargadas no cuesta nada. */
     @Query("UPDATE games SET coverCheckedAt = NULL")
@@ -68,6 +102,9 @@ interface LibraryDao {
 
     @Query("SELECT * FROM game_info WHERE gameId = :id")
     fun observeInfo(id: Long): Flow<GameInfo?>
+
+    @Query("SELECT gameId, genres FROM game_info WHERE genres != ''")
+    fun observeGenres(): Flow<List<GameGenres>>
 
     @Upsert suspend fun save(info: GameInfo)
 
@@ -131,9 +168,13 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class],
+    version = 4,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+    ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {
     abstract fun dao(): LibraryDao

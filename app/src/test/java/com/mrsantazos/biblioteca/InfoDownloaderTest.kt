@@ -11,6 +11,7 @@ import com.mrsantazos.biblioteca.data.BibliotecaDatabase
 import com.mrsantazos.biblioteca.data.InfoCount
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.SourceFailedException
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.info.SteamBusyException
@@ -35,6 +36,7 @@ class InfoDownloaderTest {
     private val repository = LibraryRepository(db)
     private val asked = mutableListOf<String>()
     private val pauses = mutableListOf<Long>()
+    private var duration: Duration? = Duration(120, 180, null)
 
     @After fun close() = db.close()
 
@@ -47,6 +49,7 @@ class InfoDownloaderTest {
         SourceHealth(),
         { title, _ -> asked += title; answer(title); null },
         { cover(it) },
+        { duration },
         { true },
         { pauses += it },
     )
@@ -58,7 +61,17 @@ class InfoDownloaderTest {
         assertEquals(Outcome.DONE, downloader {}.run({ false }) { title, _ -> seen += title })
         assertEquals(listOf("Uno", "Otro"), seen)
         assertEquals(InfoCount(2, 0), count())
-        assertEquals("https://img/Uno.jpg", repository.games.first().first { it.game.title == "Uno" }.game.coverUrl)
+        val uno = repository.games.first().first { it.game.title == "Uno" }.game
+        assertEquals("https://img/Uno.jpg", uno.coverUrl)
+        assertEquals(listOf(120, 180, null), listOf(uno.durationMain, uno.durationExtra, uno.durationFull))
+    }
+
+    @Test fun `una busqueda posterior sin duracion no borra la que habia`() = runBlocking {
+        add("Uno")
+        downloader {}.run({ false }) { _, _ -> }
+        val id = repository.games.first().single().game.id
+        repository.setDuration(id, null)
+        assertEquals(120, repository.games.first().single().game.durationMain)
     }
 
     @Test fun `un juego que falla no detiene a los demas y se repite al final`() = runBlocking {
@@ -103,7 +116,7 @@ class InfoDownloaderTest {
         val downloader = InfoDownloader(
             repository, health,
             { _, _ -> health.ask(SourceHealth.STEAM) { throw HttpStatusException(429, "x") } },
-            { "https://img/$it.jpg" }, { true }, { pauses += it },
+            { "https://img/$it.jpg" }, { null }, { true }, { pauses += it },
         )
         assertEquals(Outcome.STUCK, downloader.run({ false }) { _, _ -> })
         assertEquals(5, pauses.count { it == 60_000L })
@@ -121,7 +134,7 @@ class InfoDownloaderTest {
         val worker = TestListenableWorkerBuilder<InfoWorker>(context).build()
         assertEquals(ListenableWorker.Result.success(), worker.doWork())
         val title = worker.getForegroundInfo().notification.extras.getString(Notification.EXTRA_TITLE)
-        assertEquals("Descargando carátulas: 0 de 0", title)
+        assertEquals("Descargando información: 0 de 0", title)
         val scheduler = WorkScheduler(context)
         scheduler.fetchInfo()
         assertEquals(InfoWork.Queued, scheduler.infoWork.first { it != InfoWork.Stopped })

@@ -3,6 +3,7 @@ package com.mrsantazos.biblioteca.sync
 import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.coverCandidates
+import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.info.SourceFailedException
 import com.mrsantazos.biblioteca.info.SourceHealth
@@ -15,6 +16,7 @@ class InfoDownloader(
     private val health: SourceHealth,
     private val findInfo: suspend (title: String, steamAppId: Long?) -> FoundInfo?,
     private val findCover: suspend (title: String) -> String?,
+    private val findDuration: suspend (title: String) -> Duration?,
     /** Guarda la imagen en el móvil. Falso si no se puede. */
     private val download: suspend (url: String) -> Boolean,
     private val pause: suspend (millis: Long) -> Unit = { delay(it) },
@@ -82,7 +84,19 @@ class InfoDownloader(
         }
         // Aunque falte la ficha, la carátula puede estar en otra web.
         val coverFailure = if (game.coverCheckedAt == null) checkCover(game.id) else null
+        if (game.durationCheckedAt == null) checkDuration(game)
         return coverFailure?.offline == true && infoFailure?.offline != false
+    }
+
+    /** Si la web rechaza la consulta, se da por no encontrada. Si no se llega a ella, queda pendiente. */
+    private suspend fun checkDuration(game: Game) {
+        val found = try {
+            findDuration(game.title).also { pause(1_600) }
+        } catch (e: SourceFailedException) {
+            if (e.offline) return
+            null
+        }
+        repository.setDuration(game.id, found)
     }
 
     /** Deja la carátula guardada en el móvil para verla sin conexión. Si no hay o no se descarga, busca otra. */

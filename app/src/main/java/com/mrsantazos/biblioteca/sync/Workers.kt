@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.map
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        (applicationContext as BibliotecaApp).container.storeSync.syncAll()
+        val container = (applicationContext as BibliotecaApp).container
+        container.storeSync.syncAll()
+        container.wishlist.refresh()
         WorkScheduler(applicationContext).fetchInfo()
         return Result.success()
     }
@@ -66,6 +68,7 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             container.sourceHealth,
             container.gameInfo::find,
             container.covers::find,
+            container.durations::find,
             ::download,
         )
         val outcome = downloader.run(expired = { !foreground && System.currentTimeMillis() > deadline }) { title, waiting ->
@@ -114,7 +117,7 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         )
         return NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Descargando carátulas: $done de ${count.total}")
+            .setContentTitle("Descargando información: $done de ${count.total}")
             .setContentText(title)
             .setProgress(count.total, done, false)
             .setContentIntent(open)

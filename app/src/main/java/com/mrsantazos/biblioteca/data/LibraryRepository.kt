@@ -1,16 +1,22 @@
 package com.mrsantazos.biblioteca.data
 
 import androidx.room.withTransaction
+import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.stores.StoreLibrary
-import kotlinx.serialization.json.Json
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 class LibraryRepository(private val db: BibliotecaDatabase) {
     private val dao = db.dao()
 
     val games = dao.observeGames()
     val accounts = dao.observeAccounts()
+    val genres: Flow<Map<Long, List<String>>> = dao.observeGenres().map { rows ->
+        rows.associate { row -> row.gameId to row.genres.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
+    }
     val infoCount = dao.observeInfoCount()
 
     fun game(id: Long) = dao.observeGame(id)
@@ -92,7 +98,47 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         edit(id) { it.copy(played = played, completed = it.completed && played) }
 
     suspend fun setCompleted(id: Long, completed: Boolean) =
-        edit(id) { it.copy(completed = completed, played = it.played || completed) }
+        edit(id) {
+            it.copy(
+                completed = completed,
+                played = it.played || completed,
+                // Lo terminado ya no es de lo próximo.
+                queuePosition = if (completed) null else it.queuePosition,
+            )
+        }
+
+    suspend fun setQueued(id: Long, queued: Boolean) = db.withTransaction {
+        val queue = dao.queue()
+        if (queued && queue.none { it.id == id }) dao.setQueuePosition(id, (queue.lastOrNull()?.queuePosition ?: 0) + 1)
+        if (!queued) dao.setQueuePosition(id, null)
+    }
+
+    /** Cambia el sitio de un juego en la lista de próximos. */
+    suspend fun moveInQueue(id: Long, up: Boolean) = db.withTransaction {
+        val queue = dao.queue().toMutableList()
+        val from = queue.indexOfFirst { it.id == id }
+        val to = if (up) from - 1 else from + 1
+        if (from < 0 || to !in queue.indices) return@withTransaction
+        queue.add(to, queue.removeAt(from))
+        queue.forEachIndexed { index, game -> dao.setQueuePosition(game.id, index + 1) }
+    }
+
+    suspend fun setDuration(id: Long, found: Duration?) =
+        dao.setDuration(id, found?.main, found?.extra, found?.full, System.currentTimeMillis())
+
+    val wishes = dao.observeWishes()
+    val wishStatus = dao.observeWishStatus()
+
+    suspend fun currentWishes(source: WishSource) = dao.wishes(source)
+
+    suspend fun replaceWishes(source: WishSource, wishes: List<Wish>) = db.withTransaction {
+        dao.deleteWishes(source)
+        dao.saveWishes(wishes)
+        dao.save(WishStatus(source, System.currentTimeMillis()))
+    }
+
+    suspend fun setWishError(source: WishSource, error: String) =
+        dao.save((dao.wishStatus(source) ?: WishStatus(source)).copy(error = error))
 
     suspend fun setRating(id: Long, rating: Int) = edit(id) { it.copy(rating = rating.coerceIn(0, 5)) }
 
@@ -105,7 +151,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     /** Con otro título puede ser otro juego para los buscadores, así que se vuelve a consultar la ficha. */
     suspend fun rename(id: Long, title: String) = edit(id) {
-        it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title), infoCheckedAt = null, coverCheckedAt = null)
+        it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title), infoCheckedAt = null, coverCheckedAt = null, durationCheckedAt = null)
     }
 
     /** Une [from] dentro de [into] sin perder valoraciones ni notas. */
@@ -131,6 +177,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         coverUrl = coverOwner(from, into).coverUrl,
         coverChosen = coverOwner(from, into).coverChosen,
         steamAppId = into.steamAppId ?: from.steamAppId,
+        queuePosition = into.queuePosition ?: from.queuePosition,
         played = from.played || into.played,
         completed = from.completed || into.completed,
         rating = if (into.rating > 0) into.rating else from.rating,
@@ -169,6 +216,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
                 coverUrl = restored { it.coverUrl },
                 coverChosen = restored { it.coverChosen },
                 steamAppId = restored { it.steamAppId },
+                queuePosition = restored { it.queuePosition },
                 played = restored { it.played },
                 completed = restored { it.completed },
                 rating = restored { it.rating },
@@ -229,6 +277,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
     suspend fun retryMissingInfo() = db.withTransaction {
         dao.retryMissingInfo()
         dao.recheckCovers()
+        dao.retryMissingDurations()
     }
 
     /** Hasta la 0.2.10 Wikipedia rechazaba a la aplicación: se repite lo que pudo quedarse sin encontrar. */

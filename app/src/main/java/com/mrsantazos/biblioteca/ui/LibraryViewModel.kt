@@ -2,6 +2,7 @@ package com.mrsantazos.biblioteca.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
@@ -19,8 +20,21 @@ import kotlinx.coroutines.launch
 
 enum class Progress(val label: String) {
     UNPLAYED("Sin jugar"),
-    PLAYED("Jugados"),
+    PLAYED("A medias"),
     COMPLETED("Completados"),
+}
+
+/** Según lo que se tarda en acabar la historia. */
+enum class DurationRange(val label: String, private val minutes: IntRange?) {
+    VERY_SHORT("Menos de 5 h", 0..<5 * 60),
+    SHORT("De 5 a 15 h", 5 * 60..<15 * 60),
+    MEDIUM("De 15 a 30 h", 15 * 60..<30 * 60),
+    LONG("De 30 a 60 h", 30 * 60..<60 * 60),
+    VERY_LONG("60 h o más", 60 * 60..Int.MAX_VALUE),
+    UNKNOWN("Sin datos", null),
+    ;
+
+    operator fun contains(duration: Int?) = if (duration == null) this == UNKNOWN else minutes != null && duration in minutes
 }
 
 enum class SortBy(val label: String) {
@@ -28,40 +42,50 @@ enum class SortBy(val label: String) {
     METACRITIC("Nota de Metacritic"),
     RATING("Tu valoración"),
     PLAYTIME("Horas jugadas"),
+    DURATION("Más cortos"),
 }
 
+/** Dentro de cada filtro basta con cumplir una de las opciones elegidas; hay que cumplir todos los filtros. */
 data class LibraryFilter(
     val query: String = "",
     val onlyDuplicated: Boolean = false,
-    val progress: Progress? = null,
-    val store: Store? = null,
+    val progress: Set<Progress> = emptySet(),
+    val stores: Set<Store> = emptySet(),
+    val genres: Set<String> = emptySet(),
+    val durations: Set<DurationRange> = emptySet(),
     val hidden: Boolean = false,
     val sortBy: SortBy = SortBy.TITLE,
 ) {
-    val isActive get() = query.isNotBlank() || onlyDuplicated || progress != null || store != null || hidden
+    private fun progressOf(game: Game) = when {
+        game.completed -> Progress.COMPLETED
+        game.played -> Progress.PLAYED
+        else -> Progress.UNPLAYED
+    }
 
-    fun apply(games: List<GameWithCopies>): List<GameWithCopies> {
+    val isActive get() = query.isNotBlank() || onlyDuplicated || progress.isNotEmpty() || stores.isNotEmpty() ||
+        genres.isNotEmpty() || durations.isNotEmpty() || hidden
+
+    fun apply(games: List<GameWithCopies>, genresOf: Map<Long, List<String>> = emptyMap()): List<GameWithCopies> {
         val words = TitleNormalizer.searchable(query).split(' ').filter { it.isNotEmpty() }
         val byTitle = compareBy<GameWithCopies> { TitleNormalizer.searchable(it.game.title) }
+        val byMetacritic = compareByDescending<GameWithCopies> { it.game.metacritic ?: -1 }.then(byTitle)
         return games.filter { item ->
             val game = item.game
             val title = if (words.isEmpty()) "" else TitleNormalizer.searchable(game.title)
             // Buscar un juego por su nombre lo encuentra aunque esté oculto.
             (game.hidden == hidden || (game.hidden && words.isNotEmpty())) &&
                 (!onlyDuplicated || item.isDuplicated) &&
-                (store == null || item.copies.any { it.store == store }) &&
+                (stores.isEmpty() || item.copies.any { it.store in stores }) &&
+                (genres.isEmpty() || genresOf[game.id].orEmpty().any { it in genres }) &&
+                (durations.isEmpty() || durations.any { game.durationMain in it }) &&
                 words.all { it in title } &&
-                when (progress) {
-                    null -> true
-                    Progress.UNPLAYED -> !game.played
-                    Progress.PLAYED -> game.played
-                    Progress.COMPLETED -> game.completed
-                }
+                (progress.isEmpty() || progressOf(game) in progress)
         }.sortedWith(
             when (sortBy) {
                 SortBy.TITLE -> byTitle
-                SortBy.METACRITIC -> compareByDescending<GameWithCopies> { it.game.metacritic ?: -1 }.then(byTitle)
-                SortBy.RATING -> compareByDescending<GameWithCopies> { it.game.rating }.then(byTitle)
+                SortBy.METACRITIC -> byMetacritic
+                SortBy.RATING -> compareByDescending<GameWithCopies> { it.game.rating }.then(byMetacritic)
+                SortBy.DURATION -> compareBy<GameWithCopies> { it.game.durationMain ?: Int.MAX_VALUE }.then(byTitle)
                 SortBy.PLAYTIME -> compareByDescending<GameWithCopies> { it.playtimeMinutes }.then(byTitle)
             },
         )
@@ -73,30 +97,39 @@ data class LibraryState(
     val games: List<GameWithCopies> = emptyList(),
     val total: Int = 0,
     val duplicated: Int = 0,
+    /** Jugados sin completar. */
+    val halfway: Int = 0,
     val completed: Int = 0,
     val hidden: Int = 0,
     val stores: List<Store> = emptyList(),
+    val genres: List<String> = emptyList(),
 )
 
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     private val _filter = MutableStateFlow(LibraryFilter())
     val filter = _filter.asStateFlow()
 
-    val state: StateFlow<LibraryState> = combine(repository.games, _filter) { games, filter ->
+    val state: StateFlow<LibraryState> = combine(repository.games, repository.genres, _filter) { games, genres, filter ->
         val visible = games.filterNot { it.game.hidden }
         LibraryState(
             loading = false,
-            games = filter.apply(games),
+            games = filter.apply(games, genres),
             total = visible.size,
             duplicated = visible.count { it.isDuplicated },
+            halfway = visible.count { it.game.played && !it.game.completed },
             completed = visible.count { it.game.completed },
             hidden = games.size - visible.size,
             stores = visible.flatMap { item -> item.copies.map { it.store } }.distinct().sorted(),
+            genres = visible.flatMap { genres[it.game.id].orEmpty() }.distinct().sortedBy(TitleNormalizer::searchable),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
 
     fun setHidden(id: Long, hidden: Boolean) {
         viewModelScope.launch { repository.setHidden(id, hidden) }
+    }
+
+    fun setQueued(id: Long, queued: Boolean) {
+        viewModelScope.launch { repository.setQueued(id, queued) }
     }
 
     fun setFilter(change: (LibraryFilter) -> LibraryFilter) = _filter.update(change)

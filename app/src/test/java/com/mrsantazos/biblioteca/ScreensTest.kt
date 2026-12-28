@@ -21,29 +21,44 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.espresso.Espresso
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mrsantazos.biblioteca.data.Account
 import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.InfoCount
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
-import com.mrsantazos.biblioteca.data.InfoCount
+import com.mrsantazos.biblioteca.data.TitleNormalizer
+import com.mrsantazos.biblioteca.data.Wish
+import com.mrsantazos.biblioteca.data.WishSource
+import com.mrsantazos.biblioteca.data.WishStatus
 import com.mrsantazos.biblioteca.info.CoverOption
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.InfoWork
-import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.ui.AccountsScreen
 import com.mrsantazos.biblioteca.ui.AddGameScreen
 import com.mrsantazos.biblioteca.ui.BibliotecaTheme
 import com.mrsantazos.biblioteca.ui.CoverPicker
+import com.mrsantazos.biblioteca.ui.DurationRange
 import com.mrsantazos.biblioteca.ui.GameActions
 import com.mrsantazos.biblioteca.ui.GameScreen
+import com.mrsantazos.biblioteca.ui.HomeBar
+import com.mrsantazos.biblioteca.ui.HomeTab
+import com.mrsantazos.biblioteca.ui.ImportDialog
 import com.mrsantazos.biblioteca.ui.LibraryFilter
 import com.mrsantazos.biblioteca.ui.LibraryScreen
 import com.mrsantazos.biblioteca.ui.LibraryState
+import com.mrsantazos.biblioteca.ui.QueueScreen
 import com.mrsantazos.biblioteca.ui.UseImageDialog
+import com.mrsantazos.biblioteca.ui.SortBy
+import com.mrsantazos.biblioteca.ui.WishScreen
+import com.mrsantazos.biblioteca.ui.WishedGame
+import com.mrsantazos.biblioteca.ui.formatDuration
 import com.mrsantazos.biblioteca.update.Update
 import com.mrsantazos.biblioteca.update.UpdateState
 import org.junit.Assert.assertEquals
@@ -72,12 +87,14 @@ class ScreensTest {
         played: Boolean = rating > 0,
         completed: Boolean = false,
         minutes: Int = 0,
+        hours: Int? = null,
     ): GameWithCopies {
         val id = nextId++
         return GameWithCopies(
             Game(
                 id, title, TitleNormalizer.normalize(title), metacritic = metacritic, rating = rating,
                 played = played, completed = completed, metacriticCheckedAt = 1,
+                durationMain = hours?.times(60), durationExtra = hours?.times(90), durationFull = hours?.times(240),
             ),
             copies.mapIndexed { index, (store, platform) ->
                 Copy(
@@ -89,16 +106,18 @@ class ScreensTest {
     }
 
     private val games = listOf(
-        game("Celeste", Store.EPIC to "", metacritic = 88, rating = 4),
-        game("Control", Store.EPIC to "", Store.GOG to "", metacritic = 85),
+        game("Celeste", Store.EPIC to "", metacritic = 88, rating = 4, hours = 8),
+        game("Control", Store.EPIC to "", Store.GOG to "", metacritic = 85, hours = 11),
         game("Disco Elysium", Store.GOG to "", metacritic = 91, rating = 5, completed = true),
-        game("Hades", Store.STEAM to "", Store.EPIC to "", Store.PHYSICAL to "Switch", metacritic = 93, rating = 5, completed = true, minutes = 5120),
+        game("Hades", Store.STEAM to "", Store.EPIC to "", Store.PHYSICAL to "Switch", metacritic = 93, rating = 5, completed = true, minutes = 5120, hours = 23),
         game("Hollow Knight", Store.STEAM to "", metacritic = 87, rating = 4),
         game("Okami", Store.PHYSICAL to "PS2", metacritic = 93),
         game("Redfall", Store.STEAM to "", metacritic = 56, rating = 1),
         game("The Legend of Zelda: Breath of the Wild", Store.PHYSICAL to "Switch", metacritic = 97, rating = 5, completed = true),
-        game("The Witcher 3: Wild Hunt", Store.STEAM to "", Store.GOG to "", metacritic = 92, played = true),
+        game("The Witcher 3: Wild Hunt", Store.STEAM to "", Store.GOG to "", metacritic = 92, played = true, hours = 52),
     )
+
+    private val genres = mapOf(1L to listOf("Plataformas"), 2L to listOf("Acción"), 4L to listOf("Acción", "Rol"), 9L to listOf("Rol"))
 
     private val info = GameInfo(
         gameId = 4,
@@ -114,8 +133,10 @@ class ScreensTest {
 
     private fun state(filter: LibraryFilter) = LibraryState(
         loading = false,
-        games = filter.apply(games),
+        games = filter.apply(games, genres),
         total = games.size,
+        halfway = games.count { it.game.played && !it.game.completed },
+        genres = genres.values.flatten().distinct().sorted(),
         duplicated = games.count { it.isDuplicated },
         completed = games.count { it.game.completed },
         stores = games.flatMap { g -> g.copies.map { it.store } }.distinct().sorted(),
@@ -126,6 +147,10 @@ class ScreensTest {
 
     private fun capture(name: String) =
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    /** Con los menús desplegados, que van en su propia ventana. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
 
     private fun captureDialog(name: String) =
         compose.onNode(isDialog()).captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -145,6 +170,94 @@ class ScreensTest {
         compose.onNodeWithText("Buscar en tus bibliotecas").performTextInput("witcher")
         compose.onNodeWithText("The Witcher 3: Wild Hunt").assertExists()
         compose.onAllNodesWithText("Control").assertCountEquals(0)
+    }
+
+    @Test fun `los filtros admiten varias opciones`() {
+        showLibrary(dark = true)
+        compose.onNodeWithText("9 juegos, 4 a medias, 3 completados").assertExists()
+        compose.onNodeWithText("Género").performScrollTo().performClick()
+        compose.onNodeWithText("Acción").performClick()
+        compose.onNodeWithText("Plataformas").performClick()
+        captureScreen("filtro-genero")
+        Espresso.pressBack()
+        compose.onNodeWithText("Género (2)").assertExists()
+        listOf("Celeste", "Control", "Hades").forEach { compose.onNode(hasText(it) and hasClickAction()).assertExists() }
+        compose.onAllNodesWithText("Okami").assertCountEquals(0)
+
+        compose.onNodeWithText("Duración").performScrollTo().performClick()
+        compose.onNodeWithText("De 5 a 15 h").performClick()
+        Espresso.pressBack()
+        compose.onAllNodesWithText("Hades").assertCountEquals(0)
+        compose.onNode(hasText("Control") and hasClickAction()).assertExists()
+        capture("filtros")
+    }
+
+    @Test fun `a igual valoracion decide Metacritic`() {
+        val sorted = LibraryFilter(sortBy = SortBy.RATING).apply(games).map { it.game.title }
+        assertEquals(
+            listOf("The Legend of Zelda: Breath of the Wild", "Hades", "Disco Elysium", "Celeste", "Hollow Knight", "Redfall", "Okami"),
+            sorted.take(7),
+        )
+    }
+
+    @Test fun `los tramos de duracion no se pisan`() {
+        for (minutes in listOf(null, 0, 299, 300, 899, 900, 1800, 3599, 3600, 90_000)) {
+            assertEquals("$minutes", 1, DurationRange.entries.count { minutes in it })
+        }
+        assertEquals(listOf("45 min", "2 h", "2 h ½", "3 h", "23 h"), listOf(45, 130, 150, 170, 1370).map(::formatDuration))
+    }
+
+    @Test fun `la lista de proximos`() {
+        var moved: Pair<Long, Boolean>? = null
+        val queue = listOf("Control", "The Witcher 3: Wild Hunt", "Okami").map { title -> games.first { it.game.title == title } }
+        show { QueueScreen(queue, {}, { id, up -> moved = id to up }, {}) { HomeBar(HomeTab.QUEUE) {} } }
+        compose.onNodeWithText("Unas 63 h de historia en total").assertExists()
+        compose.onNodeWithContentDescription("Subir Okami").performClick()
+        assertEquals(queue[2].game.id to true, moved)
+        capture("proximos")
+    }
+
+    @Test fun `la lista de deseos junta las tiendas y pone primero la mas barata`() {
+        val now = System.currentTimeMillis()
+        fun wish(source: WishSource, id: String, title: String, price: Int?, full: Int? = price, free: Boolean = false) =
+            Wish(source, id, title, "https://$source/$id", price = price, fullPrice = full, free = free)
+        val wished = WishedGame.group(
+            listOf(
+                wish(WishSource.STEAM, "1", "Hollow Knight: Silksong", 1999),
+                wish(WishSource.STEAM, "2", "ELDEN RING", 5999),
+                wish(WishSource.INSTANT_GAMING, "9", "Elden Ring", 3249, 5999),
+                wish(WishSource.STEAM, "3", "Hades", 612, 2450),
+                wish(WishSource.STEAM, "4", "Juego sin fecha", null),
+            ),
+            setOf("hades"),
+        )
+        var opened = ""
+        show {
+            WishScreen(
+                wished,
+                listOf(WishStatus(WishSource.STEAM, now), WishStatus(WishSource.INSTANT_GAMING, now, "Sin conexión con www.instant-gaming.com")),
+                false, {}, {}, { opened = it },
+            ) { HomeBar(HomeTab.WISHES) {} }
+        }
+        compose.onAllNodesWithText("Ya lo tienes en tu biblioteca").assertCountEquals(1)
+        compose.onNodeWithText("−46 %").assertExists()
+        compose.onNodeWithText("32,49 €").performClick()
+        assertEquals("https://INSTANT_GAMING/9", opened)
+        capture("deseos")
+    }
+
+    @Test fun `antes de importar se ve lo que se ha leido`() {
+        var imported = emptyList<Wish>()
+        val wishes = listOf(
+            Wish(WishSource.INSTANT_GAMING, "50", "FC 27", "", price = 4000),
+            Wish(WishSource.INSTANT_GAMING, "9", "Elden Ring", "", price = 3249),
+        )
+        show { ImportDialog(wishes, { imported = it }) {} }
+        compose.onNodeWithText("Elden Ring · 32,49 €").assertExists()
+        compose.onNodeWithText("FC 27 · 40,00 €").performClick()
+        captureDialog("importar")
+        compose.onNodeWithText("Importar 1").performClick()
+        assertEquals(listOf("Elden Ring"), imported.map { it.title })
     }
 
     @Test fun `distingue lo jugado sin completar`() {
@@ -219,7 +332,7 @@ class ScreensTest {
                 InfoProgress(312, 1503, work), { pressed++ },
             )
         }
-        compose.onNodeWithText("Descargando carátulas: 312 de 1503").assertExists()
+        compose.onNodeWithText("Descargando información: 312 de 1503").assertExists()
         compose.onAllNodesWithText("Seguir ahora").assertCountEquals(0)
         capture("descargando")
         work = InfoWork.Running("Hades", true)
@@ -252,6 +365,7 @@ class ScreensTest {
             override fun setNotes(notes: String) = Unit
             override fun setMetacritic(score: Int?) = Unit
             override fun setHidden(hidden: Boolean) = Unit
+            override fun setQueued(queued: Boolean) = Unit
             override fun rename(title: String) = Unit
             override fun mergeInto(other: Long) = Unit
             override fun split(copy: Copy) = Unit

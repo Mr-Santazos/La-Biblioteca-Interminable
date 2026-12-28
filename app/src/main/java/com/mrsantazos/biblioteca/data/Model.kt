@@ -8,6 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
 
 /** De dónde sale una copia. Solo las que tienen [linkable] se sincronizan solas. */
 enum class Store(val label: String, val linkable: Boolean = false) {
@@ -52,8 +53,16 @@ data class Game(
     @ColumnInfo(defaultValue = "0") val coverChosen: Boolean = false,
     /** Cuándo se comprobó que la carátula se puede descargar. Nulo significa pendiente. */
     val coverCheckedAt: Long? = null,
+    /** Minutos que se tarda en acabar la historia, hacerla con extras y completarlo todo. */
+    val durationMain: Int? = null,
+    val durationExtra: Int? = null,
+    val durationFull: Int? = null,
+    /** Cuándo se buscó la duración. Nulo significa pendiente. */
+    val durationCheckedAt: Long? = null,
+    /** Su lugar en la lista de próximos juegos, o nulo si no está en ella. */
+    val queuePosition: Int? = null,
 ) {
-    val hasUserData get() = played || completed || rating > 0 || notes.isNotBlank()
+    val hasUserData get() = played || completed || rating > 0 || notes.isNotBlank() || queuePosition != null
 }
 
 /** Dónde buscar la carátula, de mejor a peor. */
@@ -87,6 +96,9 @@ data class GameInfo(
     val source: String,
     val sourceUrl: String,
 )
+
+/** @property genres separados por comas, como en [GameInfo]. */
+data class GameGenres(val gameId: Long, val genres: String)
 
 /** Una copia de un juego en una biblioteca concreta. */
 @Entity(
@@ -144,7 +156,31 @@ data class Merge(
     val copyIds: String,
 )
 
-/** Cuántos juegos hay y a cuántos les falta comprobar la ficha o la carátula. */
+enum class WishSource(val label: String) { STEAM("Steam"), INSTANT_GAMING("Instant Gaming") }
+
+/** Un juego de una lista de deseos, con su precio en euros. */
+@Entity(tableName = "wishes", primaryKeys = ["source", "externalId"])
+data class Wish(
+    val source: WishSource,
+    val externalId: String,
+    val title: String,
+    val url: String,
+    val coverUrl: String? = null,
+    /** En céntimos. Nulo si ahora no se vende o no se sabe. */
+    val price: Int? = null,
+    /** Lo que cuesta sin rebaja, en céntimos. */
+    val fullPrice: Int? = null,
+    val free: Boolean = false,
+) {
+    val discount: Int
+        get() = if (price == null || fullPrice == null || fullPrice <= price) 0 else ((fullPrice - price) * 100.0 / fullPrice).roundToInt()
+}
+
+/** Cómo fue la última actualización de una lista de deseos. */
+@Entity(tableName = "wish_status")
+data class WishStatus(@PrimaryKey val source: WishSource, val updatedAt: Long? = null, val error: String? = null)
+
+/** Cuántos juegos hay y a cuántos les falta comprobar la ficha, la carátula o la duración. */
 data class InfoCount(val total: Int, val pending: Int)
 
 /** Estado visible de una cuenta enlazada. Los tokens se guardan aparte, cifrados. */

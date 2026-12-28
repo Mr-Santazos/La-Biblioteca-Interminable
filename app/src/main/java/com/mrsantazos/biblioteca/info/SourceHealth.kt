@@ -106,6 +106,7 @@ class SourceHealth(
     companion object {
         const val STEAM = "Steam"
         const val WIKIPEDIA = "Wikipedia"
+        const val DURATIONS = "HowLongToBeat"
         private const val ATTEMPTS = 2
         private const val MAX_FAILURES = 3
         private const val REST_MILLIS = 10 * 60_000L

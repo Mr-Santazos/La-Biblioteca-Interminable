@@ -198,14 +198,16 @@ internal suspend fun steamCovers(http: OkHttpClient, apiUrl: String, appIds: Lis
             """{"ids":[$ids],"context":{"language":"spanish","country_code":"ES"},"data_request":{"include_assets":true}}""",
         )
     }["response"]["store_items"].items.mapNotNull { item ->
-        val assets = item["assets"]
-        val file = assets["library_capsule_2x"].text.ifEmpty { assets["library_capsule"].text }
-        val format = assets["asset_url_format"].text
         val id = item["appid"].text.toLongOrNull() ?: appIds.singleOrNull()
-        if (file.isEmpty() || format.isEmpty() || id == null) {
-            null
-        } else {
-            id to "https://shared.fastly.steamstatic.com/store_item_assets/" + format.replace("\${FILENAME}", file)
-        }
+        steamCover(item)?.let { cover -> id?.let { it to cover } }
     }.toMap()
+}
+
+/** La carátula vertical de una respuesta de GetItems. */
+internal fun steamCover(item: JsonElement): String? {
+    val assets = item["assets"]
+    val file = assets["library_capsule_2x"].text.ifEmpty { assets["library_capsule"].text }
+    val format = assets["asset_url_format"].text
+    if (file.isEmpty() || format.isEmpty()) return null
+    return "https://shared.fastly.steamstatic.com/store_item_assets/" + format.replace("\${FILENAME}", file)
 }

@@ -7,6 +7,7 @@ import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.stores.ExternalGame
 import com.mrsantazos.biblioteca.stores.StoreLibrary
@@ -50,6 +51,29 @@ class LibraryRepositoryTest {
         assertEquals(listOf("Steam", "Epic", "Físico · Switch"), hades.libraries)
         assertTrue(hades.isDuplicated)
         assertFalse(all().single { it.game.title == "Celeste" }.isDuplicated)
+    }
+
+    @Test fun `la lista de proximos se ordena y pierde lo completado`() = runBlocking {
+        listOf("Uno", "Dos", "Tres").forEach { repository.addManual(it, Store.PHYSICAL, "PS2") }
+        fun queue() = runBlocking {
+            all().filter { it.game.queuePosition != null }.sortedBy { it.game.queuePosition }.map { it.game.title }
+        }
+        suspend fun id(title: String) = all().single { it.game.title == title }.game.id
+        listOf("Uno", "Dos", "Tres", "Uno").forEach { repository.setQueued(id(it), true) }
+        assertEquals(listOf("Uno", "Dos", "Tres"), queue())
+        repository.moveInQueue(id("Tres"), up = true)
+        repository.moveInQueue(id("Uno"), up = true) // Ya es el primero.
+        assertEquals(listOf("Uno", "Tres", "Dos"), queue())
+        repository.setCompleted(id("Tres"), true)
+        repository.setQueued(id("Uno"), false)
+        assertEquals(listOf("Dos"), queue())
+    }
+
+    @Test fun `los generos se leen por juego`() = runBlocking {
+        repository.addManual("Portal 2", Store.PHYSICAL, "PS3")
+        val id = all().single().game.id
+        repository.setFoundInfo(id, found.copy(info = found.info!!.copy(genres = "Acción, Puzles")))
+        assertEquals(mapOf(id to listOf("Acción", "Puzles")), repository.genres.first())
     }
 
     @Test fun `sincronizar dos veces no duplica ni pierde datos`() = runBlocking {
@@ -163,6 +187,7 @@ class LibraryRepositoryTest {
         repository.chooseCover(id, "https://img/mia.jpg")
         repository.setFoundInfo(id, found)
         repository.setCheckedCover(id, "https://img/otra.jpg")
+        repository.setDuration(id, null)
         assertEquals("https://img/mia.jpg", repository.currentGame(id)?.coverUrl)
         assertNull(repository.nextWithoutInfo())
     }
@@ -192,6 +217,7 @@ class LibraryRepositoryTest {
         repository.setMetacritic(id, 93)
         repository.setFoundInfo(id, found)
         repository.setCheckedCover(id, null)
+        repository.setDuration(id, null)
         assertEquals(93, all().single().game.metacritic)
         assertNull(repository.nextWithoutInfo())
     }
@@ -201,7 +227,7 @@ class LibraryRepositoryTest {
         val missing = repository.addManual("Juego raro", Store.PHYSICAL, "PS2")
         repository.setFoundInfo(complete, found)
         repository.setFoundInfo(missing, null)
-        listOf(complete, missing).forEach { repository.setCheckedCover(it, null) }
+        listOf(complete, missing).forEach { repository.setCheckedCover(it, null); repository.setDuration(it, Duration(1, null, null)) }
         assertEquals("Puzles", repository.info(complete).first()?.genres)
         assertEquals("https://img/p.jpg", repository.currentGame(complete)?.coverUrl)
         assertNull(repository.nextWithoutInfo())
@@ -218,7 +244,7 @@ class LibraryRepositoryTest {
         repository.setFoundInfo(complete, found)
         repository.setFoundInfo(missing, null)
         repository.setFoundInfo(wikipedia, found.copy(coverUrl = "https://upload.wikimedia.org/o.jpg"))
-        listOf(complete, missing, wikipedia).forEach { repository.setCheckedCover(it, null) }
+        listOf(complete, missing, wikipedia).forEach { repository.setCheckedCover(it, null); repository.setDuration(it, null) }
         repository.retryAfterWikipediaFix()
         assertEquals(missing, repository.nextWithoutInfo()?.id)
         assertNull(repository.currentGame(missing)?.infoCheckedAt)

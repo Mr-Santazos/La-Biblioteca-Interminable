@@ -2,6 +2,17 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.3.0
+
+Próximos juegos, lista de deseos con precios y duración estimada.
+
+- Pestaña «Próximos»: ordena lo siguiente que vas a jugar. Se añade manteniendo pulsado un juego o desde su ficha.
+- Pestaña «Deseos»: tus listas de Steam e Instant Gaming con el precio en euros.
+- Duración estimada en la ficha y orden «Más cortos» en la biblioteca, según HowLongToBeat.
+- Filtros por género y duración, y varias opciones a la vez en cada filtro.
+- Al ordenar por tu valoración, los empates se deciden por la nota de Metacritic.
+- Debajo del título salen también los juegos que tienes a medias.
+
 ## 0.2.12
 
 Vuelve a encontrar carátulas y fichas en Wikipedia.
