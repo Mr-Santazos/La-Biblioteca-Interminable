@@ -16,6 +16,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -87,46 +88,49 @@ fun BibliotecaNavigation(container: AppContainer) {
             var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
             BackHandler(tab != HomeTab.LIBRARY) { tab = HomeTab.LIBRARY }
             val bar = @Composable { HomeBar(tab) { tab = it } }
-            when (tab) {
-                HomeTab.LIBRARY -> LibraryScreen(
-                    state = state,
-                    filter = filter,
-                    syncing = syncing,
-                    update = update,
-                    onUpdate = container.updater::install,
-                    onFilter = library::setFilter,
-                    onOpenGame = { nav.navigate(GameRoute(it)) },
-                    onHide = library::setHidden,
-                    onAdd = { nav.navigate(AddRoute) },
-                    onAccounts = { nav.navigate(AccountsRoute) },
-                    download = download,
-                    onContinueDownload = continueDownload,
-                    onQueue = library::setQueued,
-                    onFavorite = library::setFavorite,
-                    suggestions = suggestions.size,
-                    onReview = { nav.navigate(SameGamesRoute) },
-                    bottomBar = bar,
-                )
-                HomeTab.QUEUE -> {
-                    val queue by remember {
-                        repository.games.map { all ->
-                            all.filter { it.game.queuePosition != null }.sortedBy { it.game.queuePosition }
-                        }
-                    }.collectAsStateWithLifecycle(emptyList())
-                    QueueScreen(
-                        games = queue,
+            // Cada pestaña recuerda sus filtros y por dónde iba.
+            rememberSaveableStateHolder().SaveableStateProvider(tab) {
+                when (tab) {
+                    HomeTab.LIBRARY -> LibraryScreen(
+                        state = state,
+                        filter = filter,
+                        syncing = syncing,
+                        update = update,
+                        onUpdate = container.updater::install,
+                        onFilter = library::setFilter,
                         onOpenGame = { nav.navigate(GameRoute(it)) },
-                        onMove = { id, up -> writes.launch { repository.moveInQueue(id, up) } },
-                        onRemove = { library.setQueued(it, false) },
+                        onHide = library::setHidden,
+                        onAdd = { nav.navigate(AddRoute) },
+                        onAccounts = { nav.navigate(AccountsRoute) },
+                        download = download,
+                        onContinueDownload = continueDownload,
+                        onQueue = library::setQueued,
+                        onFavorite = library::setFavorite,
+                        suggestions = suggestions.size,
+                        onReview = { nav.navigate(SameGamesRoute) },
+                        bottomBar = bar,
+                    )
+                    HomeTab.QUEUE -> {
+                        val queue by remember {
+                            repository.games.map { all ->
+                                all.filter { it.game.queuePosition != null }.sortedBy { it.game.queuePosition }
+                            }
+                        }.collectAsStateWithLifecycle(emptyList())
+                        QueueScreen(
+                            games = queue,
+                            onOpenGame = { nav.navigate(GameRoute(it)) },
+                            onMove = { id, up -> writes.launch { repository.moveInQueue(id, up) } },
+                            onRemove = { library.setQueued(it, false) },
+                            bottomBar = bar,
+                        )
+                    }
+                    HomeTab.WISHES -> WishTab(
+                        container,
+                        onOpen = { nav.navigate(WishRoute(it.best.source.name, it.best.externalId)) },
+                        onImport = { nav.navigate(WishImportRoute) },
                         bottomBar = bar,
                     )
                 }
-                HomeTab.WISHES -> WishTab(
-                    container,
-                    onOpen = { nav.navigate(WishRoute(it.best.source.name, it.best.externalId)) },
-                    onImport = { nav.navigate(WishImportRoute) },
-                    bottomBar = bar,
-                )
             }
         }
         composable<SameGamesRoute> {

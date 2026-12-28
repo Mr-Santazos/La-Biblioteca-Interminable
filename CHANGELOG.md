@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.4.4
+
+Filtro en la lista de deseos: todos, los que no tienes o los que ya tienes.
+
+- Cada pestaña recuerda sus filtros y por dónde ibas al cambiar a otra.
+
 ## 0.4.3
 
 Un juego que está en las dos listas de deseos sale una sola vez, con el precio de cada tienda.

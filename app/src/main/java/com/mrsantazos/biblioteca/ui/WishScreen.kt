@@ -2,6 +2,7 @@ package com.mrsantazos.biblioteca.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -88,6 +90,15 @@ enum class WishOrder(val label: String) {
     TITLE("Título"),
 }
 
+enum class WishFilter(val label: String) {
+    ALL("Todos"),
+    MISSING("Me faltan"),
+    OWNED("Ya los tengo"),
+    ;
+
+    fun matches(game: WishedGame) = this == ALL || (game.owned != null) == (this == OWNED)
+}
+
 @Composable
 fun WishScreen(
     games: List<WishedGame>,
@@ -99,9 +110,10 @@ fun WishScreen(
     bottomBar: @Composable () -> Unit,
 ) {
     var order by rememberSaveable { mutableStateOf(WishOrder.PRICE) }
-    val sorted = remember(games, order) {
+    var filter by rememberSaveable { mutableStateOf(WishFilter.ALL) }
+    val sorted = remember(games, order, filter) {
         val byTitle = compareBy<WishedGame> { TitleNormalizer.searchable(it.title) }
-        games.sortedWith(
+        games.filter(filter::matches).sortedWith(
             when (order) {
                 WishOrder.PRICE -> compareBy<WishedGame> { WishedGame.cost(it.best) }.then(byTitle)
                 WishOrder.DISCOUNT -> compareByDescending<WishedGame> { game -> game.offers.maxOf { it.discount } }.then(byTitle)
@@ -132,13 +144,31 @@ fun WishScreen(
                             Text("Importar la lista de Instant Gaming")
                         }
                         if (games.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                WishFilter.entries.forEach {
+                                    FilterChip(
+                                        selected = it == filter,
+                                        onClick = { filter = it },
+                                        label = { Text("${it.label} (${games.count(it::matches)})") },
+                                    )
+                                }
+                            }
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 WishOrder.entries.forEach {
                                     FilterChip(selected = it == order, onClick = { order = it }, label = { Text(it.label) })
                                 }
                             }
                         }
                     }
+                }
+                if (sorted.isEmpty() && games.isNotEmpty()) {
+                    item { Text("Ningún juego coincide", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 items(sorted, key = { game -> "${game.best.source}:${game.best.externalId}" }) { WishRow(it) { onOpen(it) } }
             }

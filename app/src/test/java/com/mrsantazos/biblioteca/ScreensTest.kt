@@ -290,6 +290,12 @@ class ScreensTest {
         compose.onNodeWithText("32,49 €").performClick()
         assertEquals("ELDEN RING", opened)
         capture("deseos")
+        compose.onNodeWithText("Me faltan (3)").performClick()
+        compose.onAllNodes(hasText("Ya lo tienes en", substring = true)).assertCountEquals(0)
+        compose.onNodeWithText("Hollow Knight: Silksong").assertExists()
+        compose.onNodeWithText("Ya los tengo (1)").performClick()
+        compose.onNode(hasText("Ya lo tienes en", substring = true)).assertExists()
+        compose.onNodeWithText("Hollow Knight: Silksong").assertDoesNotExist()
     }
 
     @Test fun `la ficha de un juego deseado`() {
