@@ -48,7 +48,7 @@ class MoreStoresTest {
         assertEquals("rm_v1 t=r1", server.requests.first().headers["Authorization"])
         assertEquals(listOf("Rayman Legends"), titles(client, session))
         assertEquals("Ubi_v1 t=t2", server.requests.last().headers["Authorization"])
-        assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("[null,null,null]") } }
+        assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("""[{"keys":"otra"}]""") } }
     }
 
     @Test fun ea() = runBlocking<Unit> {

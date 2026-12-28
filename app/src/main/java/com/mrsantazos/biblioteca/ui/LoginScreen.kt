@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -143,10 +144,13 @@ private class LoginWebClient(
         if (url.contains("code=")) check(view, url)
     }
 
-    // Algunas webs cambian de página sin recargar, así que no basta con onPageFinished.
-    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) =
         onHistory(view.canGoBack())
-        if (login.script != null) check(view, url)
+
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        val blank = login.blankPage ?: return null
+        if (!request.isForMainFrame || !request.url.toString().startsWith(blank)) return null
+        return WebResourceResponse("text/html", "utf-8", "<!DOCTYPE html><html></html>".byteInputStream())
     }
 
     override fun onPageFinished(view: WebView, url: String) = check(view, url)

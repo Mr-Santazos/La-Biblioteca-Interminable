@@ -1,6 +1,7 @@
 package com.mrsantazos.biblioteca.stores
 
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -19,6 +20,7 @@ class WebViewCookies : SessionCookies, CookieJar {
 
     override fun clear(urls: List<String>) {
         for (url in urls) {
+            WebStorage.getInstance().deleteOrigin(url)
             val host = url.substringAfter("://")
             val names = get(url).orEmpty().split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
             // No se sabe en qué dominio se creó cada una, así que se caducan en todos los posibles.

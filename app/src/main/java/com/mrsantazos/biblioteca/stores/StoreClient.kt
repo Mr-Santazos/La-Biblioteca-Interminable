@@ -58,10 +58,14 @@ class StoreException(message: String) : IOException(message)
  *
  * Al cumplirse [isDone], el código que recibe [StoreClient.login] es el resultado de [script] o, si no
  * hay, la propia dirección.
+ *
+ * @property blankPage dirección que se sustituye por una página vacía. Sirve cuando la tienda termina en una
+ * página que da error: el navegador la cambiaría por la suya y [script] ya no vería los datos de la tienda.
  */
 class WebLogin(
     val url: String,
     val script: String? = null,
+    val blankPage: String? = null,
     val isDone: (url: String, cookies: SessionCookies) -> Boolean,
 )
 

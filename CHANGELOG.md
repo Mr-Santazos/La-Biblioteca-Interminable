@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.1
+
+Corrige el error al enlazar Ubisoft.
+
 ## 0.2.0
 
 Más tiendas, carátulas e información de cada juego.

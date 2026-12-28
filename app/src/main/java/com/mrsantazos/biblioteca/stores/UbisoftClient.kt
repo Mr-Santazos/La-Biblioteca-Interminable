@@ -20,9 +20,11 @@ class UbisoftClient(
     override val store = Store.UBISOFT
 
     // La web guarda la sesión en su almacenamiento local, no en cookies.
-    override fun webLogin() = WebLogin(LOGIN_URL, READ_SESSION) { url, _ ->
-        url.startsWith("https://connect.ubisoft.com/ready")
+    override fun webLogin() = WebLogin(LOGIN_URL, READ_SESSION, blankPage = READY_URL) { url, _ ->
+        url.startsWith(READY_URL)
     }
+
+    override val cookieUrls = listOf("https://connect.ubisoft.com")
 
     override suspend fun login(code: String): Credentials {
         val parts = parseJson(code, "Ubisoft").items
@@ -34,7 +36,11 @@ class UbisoftClient(
             refreshToken = field("rememberMeTicket"),
             sessionId = field("sessionId"),
         )
-        if (session.accessToken.isEmpty()) throw LoginRequiredException("Ubisoft no ha iniciado la sesión")
+        if (session.accessToken.isEmpty() && session.refreshToken.isEmpty()) {
+            // Los nombres, sin valores, bastan para saber si la web ha cambiado su forma de guardarla.
+            val found = field("keys").ifEmpty { "nada" }
+            throw LoginRequiredException("Ubisoft no ha entregado la sesión. Datos encontrados: $found")
+        }
         return if (session.refreshToken.isEmpty()) session.copy(expiresAt = ticketEnd()) else refresh(session)
     }
 
@@ -105,9 +111,23 @@ class UbisoftClient(
         const val LOGIN_URL = "https://connect.ubisoft.com/login?appId=$APP_ID" +
             "&genomeId=fbd6791c-a6c6-4206-a75e-77234080b87b&lang=es-ES" +
             "&nextUrl=https:%2F%2Fconnect.ubisoft.com%2Fready"
-        const val READ_SESSION = "(function(){var d=localStorage.getItem('PRODloginData');if(!d)return '';" +
-            "return '['+[d,localStorage.getItem('PRODrememberMe'),localStorage.getItem('PRODlastProfile')]" +
-            ".map(function(x){return x||'null'}).join(',')+']'})()"
+        const val READY_URL = "https://connect.ubisoft.com/ready"
+
+        /** Reúne los datos guardados que contienen parte de la sesión, estén bajo el nombre que estén. */
+        const val READ_SESSION = """(function () {
+            var found = [], keys = [];
+            [localStorage, sessionStorage].forEach(function (storage) {
+                for (var i = 0; i < storage.length; i++) {
+                    keys.push(storage.key(i));
+                    try {
+                        var data = JSON.parse(storage.getItem(storage.key(i)));
+                        if (data && (data.ticket || data.rememberMeTicket || data.userId)) found.push(data);
+                    } catch (e) {}
+                }
+            });
+            found.push({ keys: keys.join(', ') });
+            return JSON.stringify(found);
+        })()"""
         const val QUERY = "query AllGames { viewer { id ownedGames: games(filterBy: {isOwned: true}) { totalCount " +
             "nodes { id spaceId name viewer { meta { id ownedPlatformGroups { id name type } } } } } } }"
     }
