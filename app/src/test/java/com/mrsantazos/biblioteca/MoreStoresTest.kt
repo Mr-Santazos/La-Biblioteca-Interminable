@@ -45,11 +45,25 @@ class MoreStoresTest {
             ]}}}}""",
         )
         val client = UbisoftClient(http, server.url)
-        val session = client.login("""[{"ticket":"t1","userId":"u","sessionId":"s"},{"rememberMeTicket":"r1"},null]""")
-        assertEquals("Dani", session.displayName)
-        assertEquals("rm_v1 t=r1", server.requests.first().headers["Authorization"])
-        assertEquals(listOf("Rayman Legends"), titles(client, session))
+        val fromWeb = """[{"ticket":"t1","userId":"u","sessionId":"s"},{"rememberMeTicket":"r1"},null]"""
+
+        // La sesión de la web se usa tal cual, y se renueva cuando caduca.
+        val session = client.login(fromWeb)
+        assertEquals(listOf("Ubi_v1 t=t1"), server.requests.map { it.headers["Authorization"] })
+        assertEquals(listOf("Rayman Legends"), titles(client, session.copy(expiresAt = 0)))
+        assertEquals("rm_v1 t=r1", server.last("/v3/profiles/sessions").headers["Authorization"])
         assertEquals("Ubi_v1 t=t2", server.requests.last().headers["Authorization"])
+
+        // Si Ubisoft no la admite, se pide otra; si tampoco, se dice el motivo.
+        val graphql = "/v1/profiles/me/uplay/graphql"
+        server.on(graphql) { request ->
+            if (request.headers["Authorization"] == "Ubi_v1 t=t2") MockResponse(body = """{"data":{"viewer":{"ownedGames":{"nodes":[]}}}}""")
+            else MockResponse(code = 401)
+        }
+        assertEquals("Dani", client.login(fromWeb).displayName)
+        server.on(graphql) { MockResponse(code = 401, body = """{"message":"Ticket is expired"}""") }
+        val error = assertThrows(LoginRequiredException::class.java) { runBlocking { client.login(fromWeb) } }
+        assertEquals("Ubisoft pide volver a iniciar sesión (401: Ticket is expired)", error.message)
         assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("""[{"keys":"otra"}]""") } }
     }
 

@@ -41,7 +41,17 @@ class UbisoftClient(
             val found = field("keys").ifEmpty { "nada" }
             throw LoginRequiredException("Ubisoft no ha entregado la sesión. Datos encontrados: $found")
         }
-        return if (session.refreshToken.isEmpty()) session.copy(expiresAt = ticketEnd()) else refresh(session)
+        // La sesión que acaba de abrir la web ya sirve. Pedir otra solo hace falta si Ubisoft no la admite.
+        if (session.accessToken.isNotEmpty()) {
+            val current = session.copy(expiresAt = ticketEnd())
+            try {
+                library(current, emptySet())
+                return current
+            } catch (e: LoginRequiredException) {
+                if (session.refreshToken.isEmpty()) throw e
+            }
+        }
+        return refresh(session).also { library(it, emptySet()) }
     }
 
     private fun ticketEnd() = System.currentTimeMillis() + 2 * 60 * 60 * 1000
@@ -95,25 +105,36 @@ class UbisoftClient(
         return groups.isEmpty() || groups.any { it["type"].text.equals("PC", ignoreCase = true) }
     }
 
-    private fun request(path: String) = Request.Builder().url(apiUrl + path).header("Ubi-AppId", APP_ID)
+    private fun request(path: String) = Request.Builder().url(apiUrl + path)
+        .header("Ubi-AppId", APP_ID)
+        .header("Origin", "https://connect.ubisoft.com")
+        .header("Referer", "https://connect.ubisoft.com/")
 
     private suspend fun send(request: Request.Builder): JsonElement = try {
         http.fetchJson(request.build())
     } catch (e: HttpStatusException) {
-        if (e.code == 401 || e.code == 403) throw expired()
+        if (e.code == 401 || e.code == 403) {
+            val reason = runCatching { json.parseToJsonElement(e.body)["message"].text }.getOrDefault("")
+            throw expired(" (${e.code}${if (reason.isEmpty()) "" else ": $reason"})")
+        }
         throw e
     }
 
-    private fun expired() = LoginRequiredException("Ubisoft pide volver a iniciar sesión")
+    private fun expired(detail: String = "") = LoginRequiredException("Ubisoft pide volver a iniciar sesión$detail")
 
     private companion object {
-        const val APP_ID = "b8fde481-327d-4031-85ce-7c10a202a700"
+        // Son los de https://github.com/DragonicDefson/GOGUbisoft: con los del complemento original se inicia
+        // sesión, pero Ubisoft ya no entrega la biblioteca.
+        const val APP_ID = "f35adcb5-1911-440c-b1c9-48fdc1701c68"
         const val LOGIN_URL = "https://connect.ubisoft.com/login?appId=$APP_ID" +
-            "&genomeId=fbd6791c-a6c6-4206-a75e-77234080b87b&lang=es-ES" +
+            "&genomeId=5b36b900-65d8-47f3-93c8-86bdaa48ab50&lang=es-ES" +
             "&nextUrl=https:%2F%2Fconnect.ubisoft.com%2Fready"
         const val READY_URL = "https://connect.ubisoft.com/ready"
 
-        /** Reúne los datos guardados que contienen parte de la sesión, estén bajo el nombre que estén. */
+        /**
+         * Reúne los datos guardados que contienen parte de la sesión, estén bajo el nombre que estén. Van primero
+         * los que caducan más tarde, porque pueden quedar restos de una sesión anterior.
+         */
         const val READ_SESSION = """(function () {
             var found = [], keys = [];
             [localStorage, sessionStorage].forEach(function (storage) {
@@ -124,6 +145,9 @@ class UbisoftClient(
                         if (data && (data.ticket || data.rememberMeTicket || data.userId)) found.push(data);
                     } catch (e) {}
                 }
+            });
+            found.sort(function (a, b) {
+                return String(b.expiration || '').localeCompare(String(a.expiration || ''));
             });
             found.push({ keys: keys.join(', ') });
             return JSON.stringify(found);

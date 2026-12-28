@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.4
+
+Corrige el bucle al enlazar Ubisoft.
+
+- La aplicación aparece en el móvil con su nombre completo, «La Biblioteca Interminable».
+
 ## 0.2.3
 
 Marca en azul los juegos que has jugado y no has completado.

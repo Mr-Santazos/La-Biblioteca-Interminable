@@ -53,7 +53,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          APK: ${{ runner.temp }}/biblioteca-interminable-${{ steps.version.outputs.version }}.apk
+          APK: ${{ runner.temp }}/la-biblioteca-interminable-${{ steps.version.outputs.version }}.apk
         run: |
           umask 077
           printf %s "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/release.jks"
@@ -69,5 +69,5 @@ jobs:
         run: |
           awk -v v="## $VERSION" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md | sed '/./,$!d' > "$RUNNER_TEMP/notes.md"
           test -s "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" "$RUNNER_TEMP/biblioteca-interminable-$VERSION.apk" \
+          gh release create "v$VERSION" "$RUNNER_TEMP/la-biblioteca-interminable-$VERSION.apk" \
             --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

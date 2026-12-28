@@ -48,7 +48,8 @@ data class StoreLibrary(val games: List<ExternalGame>, val ownedIds: Set<String>
 /** La sesión ya no vale y hay que volver a iniciarla. */
 class LoginRequiredException(message: String) : IOException(message)
 
-class HttpStatusException(val code: Int, host: String) : IOException("$host respondió con un error $code")
+/** @property body principio de la respuesta, por si la tienda explica en ella el motivo. */
+class HttpStatusException(val code: Int, host: String, val body: String = "") : IOException("$host respondió con un error $code")
 
 /** La tienda ha contestado algo que no se entiende o que impide sincronizar. */
 class StoreException(message: String) : IOException(message)
@@ -97,7 +98,9 @@ internal val json = Json {
 
 internal suspend fun OkHttpClient.fetchText(request: Request): String = runInterruptible(Dispatchers.IO) {
     newCall(request).execute().use { response ->
-        if (!response.isSuccessful) throw HttpStatusException(response.code, request.url.host)
+        if (!response.isSuccessful) {
+            throw HttpStatusException(response.code, request.url.host, response.peekBody(2_000).string())
+        }
         response.body.string()
     }
 }
