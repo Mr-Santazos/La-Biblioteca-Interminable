@@ -144,6 +144,9 @@ data class Merge(
     val copyIds: String,
 )
 
+/** Cuántos juegos hay y a cuántos les falta comprobar la ficha o la carátula. */
+data class InfoCount(val total: Int, val pending: Int)
+
 /** Estado visible de una cuenta enlazada. Los tokens se guardan aparte, cifrados. */
 @Entity(tableName = "accounts")
 data class Account(

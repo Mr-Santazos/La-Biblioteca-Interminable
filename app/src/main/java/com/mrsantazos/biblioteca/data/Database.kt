@@ -28,11 +28,17 @@ interface LibraryDao {
     @Query("SELECT * FROM games WHERE normalizedTitle = :normalized ORDER BY id LIMIT 1")
     suspend fun findByTitle(normalized: String): Game?
 
-    @Query("SELECT * FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL) AND hidden = 0 ORDER BY id LIMIT 1")
-    suspend fun nextWithoutInfo(): Game?
+    @Query(
+        "SELECT * FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL) AND hidden = 0 " +
+            "AND id NOT IN (:skip) ORDER BY id LIMIT 1",
+    )
+    suspend fun nextWithoutInfo(skip: Set<Long>): Game?
 
-    @Query("SELECT COUNT(*) FROM games WHERE (infoCheckedAt IS NULL OR coverCheckedAt IS NULL) AND hidden = 0")
-    fun observePendingInfo(): Flow<Int>
+    @Query(
+        "SELECT COUNT(*) AS total, COUNT(CASE WHEN infoCheckedAt IS NULL OR coverCheckedAt IS NULL THEN 1 END) AS pending " +
+            "FROM games WHERE hidden = 0",
+    )
+    fun observeInfoCount(): Flow<InfoCount>
 
     @Query(
         "UPDATE games SET infoCheckedAt = NULL, " +

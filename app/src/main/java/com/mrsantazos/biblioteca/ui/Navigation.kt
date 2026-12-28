@@ -1,7 +1,11 @@
 package com.mrsantazos.biblioteca.ui
 
+import android.Manifest
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +25,11 @@ import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.readableMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -47,6 +53,16 @@ fun BibliotecaNavigation(container: AppContainer) {
     val library = viewModel { LibraryViewModel(repository) }
     val syncing by container.scheduler.isSyncing.collectAsStateWithLifecycle(false)
 
+    val download by remember {
+        combine(repository.infoCount, container.scheduler.infoWork, InfoProgress::of)
+    }.collectAsStateWithLifecycle(null)
+    // La descarga funciona también sin el permiso; solo se pierde su notificación.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val continueDownload = {
+        if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        container.scheduler.fetchInfo()
+    }
+
     NavHost(nav, startDestination = LibraryRoute) {
         composable<LibraryRoute> {
             val state by library.state.collectAsStateWithLifecycle()
@@ -63,6 +79,8 @@ fun BibliotecaNavigation(container: AppContainer) {
                 onHide = library::setHidden,
                 onAdd = { nav.navigate(AddRoute) },
                 onAccounts = { nav.navigate(AccountsRoute) },
+                download = download,
+                onContinueDownload = continueDownload,
             )
         }
         composable<GameRoute> { entry ->
@@ -127,22 +145,22 @@ fun BibliotecaNavigation(container: AppContainer) {
         }
         composable<AccountsRoute> {
             val accounts by repository.accounts.collectAsStateWithLifecycle(emptyList())
-            val pending by repository.pendingInfo.collectAsStateWithLifecycle(0)
             val counts by remember {
                 repository.games.map { all -> all.flatMap { it.copies }.groupingBy(Copy::store).eachCount() }
             }.collectAsStateWithLifecycle(emptyMap())
             AccountsScreen(
                 accounts = accounts,
                 gameCounts = counts,
-                pendingInfo = pending,
+                download = download,
                 syncing = syncing,
                 onLogin = { nav.navigate(LoginRoute(it.name)) },
                 onUnlink = { store -> writes.launch { container.storeSync.unlink(store) } },
                 onSync = container.scheduler::syncNow,
+                onContinueDownload = continueDownload,
                 onRetryInfo = {
                     writes.launch {
                         repository.retryMissingInfo()
-                        container.scheduler.fetchInfo()
+                        continueDownload()
                     }
                 },
                 onBack = { nav.popBackStack() },

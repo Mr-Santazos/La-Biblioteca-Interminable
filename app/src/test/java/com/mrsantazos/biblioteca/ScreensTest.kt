@@ -29,7 +29,10 @@ import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.data.InfoCount
 import com.mrsantazos.biblioteca.info.CoverOption
+import com.mrsantazos.biblioteca.sync.InfoProgress
+import com.mrsantazos.biblioteca.sync.InfoWork
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.ui.AccountsScreen
 import com.mrsantazos.biblioteca.ui.AddGameScreen
@@ -207,6 +210,27 @@ class ScreensTest {
         compose.onAllNodesWithText("Actualizar").assertCountEquals(0)
     }
 
+    @Test fun `se ve como avanza la descarga y se puede reanudar`() {
+        var pressed = 0
+        var work by mutableStateOf<InfoWork>(InfoWork.Running("Hades", false))
+        show {
+            LibraryScreen(
+                state(LibraryFilter()), LibraryFilter(), false, UpdateState.None, {}, {}, {}, { _, _ -> }, {}, {},
+                InfoProgress(312, 1503, work), { pressed++ },
+            )
+        }
+        compose.onNodeWithText("Descargando carátulas: 312 de 1503").assertExists()
+        compose.onAllNodesWithText("Seguir ahora").assertCountEquals(0)
+        capture("descargando")
+        work = InfoWork.Running("Hades", true)
+        compose.onNodeWithText("Steam pide ir más despacio", substring = true).assertExists()
+        work = InfoWork.Paused(0)
+        compose.onNodeWithText("Se reintenta a las", substring = true).assertExists()
+        compose.onNodeWithText("Seguir ahora").performClick()
+        assertEquals(1, pressed)
+        assertEquals(null, InfoProgress.of(InfoCount(5, 0), work))
+    }
+
     @Test fun `biblioteca vacia`() {
         show { LibraryScreen(LibraryState(loading = false), LibraryFilter(), false, UpdateState.None, {}, {}, {}, { _, _ -> }, {}, {}) }
         compose.onNodeWithText("Enlazar una tienda").assertExists()
@@ -319,7 +343,7 @@ class ScreensTest {
             Account(Store.EPIC, "Daniel", System.currentTimeMillis() - 600_000),
         )
         show {
-            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), 87, false, {}, {}, {}, {}, {})
+            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), InfoProgress(258, 345, InfoWork.Queued), false, {}, {}, {}, {}, {}, {})
         }
         compose.onNodeWithText("Renovar").assertExists()
         capture("cuentas")

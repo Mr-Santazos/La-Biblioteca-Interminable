@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.9
+
+La descarga de carátulas ya no se queda parada y enseña su progreso.
+
+- Barra de progreso en la biblioteca, en Cuentas y en una notificación, con el juego que se está descargando.
+- Sigue sin pausas y con la pantalla apagada. Antes paraba cada 8 minutos, cada vez durante más tiempo.
+- Un juego que falla ya no detiene a los demás.
+
 ## 0.2.8
 
 Pon la carátula que quieras: desde Google o con una foto del móvil.

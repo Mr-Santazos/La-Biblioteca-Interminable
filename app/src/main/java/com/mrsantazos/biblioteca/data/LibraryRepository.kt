@@ -11,7 +11,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     val games = dao.observeGames()
     val accounts = dao.observeAccounts()
-    val pendingInfo = dao.observePendingInfo()
+    val infoCount = dao.observeInfoCount()
 
     fun game(id: Long) = dao.observeGame(id)
     fun info(id: Long) = dao.observeInfo(id)
@@ -225,7 +225,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.deleteAccount(store)
     }
 
-    suspend fun nextWithoutInfo() = dao.nextWithoutInfo()
+    suspend fun nextWithoutInfo(skip: Set<Long> = emptySet()) = dao.nextWithoutInfo(skip)
     suspend fun retryMissingInfo() = db.withTransaction {
         dao.retryMissingInfo()
         dao.recheckCovers()

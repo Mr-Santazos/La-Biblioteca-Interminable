@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.update.UpdateState
 
 @Composable
@@ -77,6 +78,8 @@ fun LibraryScreen(
     onHide: (id: Long, hidden: Boolean) -> Unit,
     onAdd: () -> Unit,
     onAccounts: () -> Unit,
+    download: InfoProgress? = null,
+    onContinueDownload: () -> Unit = {},
 ) {
     Scaffold(
         floatingActionButton = {
@@ -92,6 +95,7 @@ fun LibraryScreen(
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             Header(state, filter, onFilter, onAccounts)
             UpdateBanner(update, onUpdate)
+            download?.let { InfoBanner(it, onContinueDownload, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             when {
                 state.loading -> Unit

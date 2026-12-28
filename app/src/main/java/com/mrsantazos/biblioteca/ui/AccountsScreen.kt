@@ -33,17 +33,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.Account
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.sync.InfoProgress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsScreen(
     accounts: List<Account>,
     gameCounts: Map<Store, Int>,
-    pendingInfo: Int,
+    download: InfoProgress?,
     syncing: Boolean,
     onLogin: (Store) -> Unit,
     onUnlink: (Store) -> Unit,
     onSync: () -> Unit,
+    onContinueDownload: () -> Unit,
     onRetryInfo: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -84,12 +86,7 @@ fun AccountsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text("Carátulas e información", style = MaterialTheme.typography.titleMedium)
-            if (pendingInfo > 0) {
-                Text(
-                    "Quedan $pendingInfo juegos por consultar. Se descargan poco a poco en segundo plano.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            download?.let { InfoBanner(it, onContinueDownload) }
             OutlinedButton(onClick = onRetryInfo, modifier = Modifier.fillMaxWidth()) {
                 Text("Buscar la información que falta")
             }
