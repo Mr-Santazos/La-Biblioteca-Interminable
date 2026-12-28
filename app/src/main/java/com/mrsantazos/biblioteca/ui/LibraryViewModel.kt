@@ -147,9 +147,9 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             hidden = games.size - visible.size,
             stores = visible.flatMap { item -> item.copies.map { it.store } }.distinct().sorted(),
             genres = visible.flatMap { genres[it.game.id].orEmpty() }.distinct().sortedBy(TitleNormalizer::searchable),
-            audio = languages.values.flatMap { it.audioLanguages }.distinct().sorted(),
-            text = languages.values.flatMap { it.textLanguages }.distinct().sorted(),
-            subtitles = languages.values.flatMap { it.subtitleLanguages }.distinct().sorted(),
+            audio = Language.MAIN.filter { language -> languages.values.any { language in it.audioLanguages } },
+            text = Language.MAIN.filter { language -> languages.values.any { language in it.textLanguages } },
+            subtitles = Language.MAIN.filter { language -> languages.values.any { language in it.subtitleLanguages } },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
 

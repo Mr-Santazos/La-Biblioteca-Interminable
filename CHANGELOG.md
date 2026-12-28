@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.6.1
+
+En los idiomas, solo castellano, español de Latinoamérica e inglés.
+
+- La ficha solo indica otros idiomas si no está ninguno de esos tres. Los filtros también se quedan en esos tres.
+
 ## 0.6.0
 
 Idiomas de los juegos que no están en Steam, y opción de ponerlos a mano.

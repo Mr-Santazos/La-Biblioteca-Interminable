@@ -520,7 +520,7 @@ private fun Caption(text: String, modifier: Modifier = Modifier) = Text(
     modifier = modifier,
 )
 
-/** Primero, qué hay en castellano; después, todos los idiomas. Sin [onEdit] no se pueden cambiar. */
+/** Primero, qué hay en castellano; después, los idiomas que interesan. Sin [onEdit] no se pueden cambiar. */
 @Composable
 internal fun LanguageSection(languages: GameLanguages?, onEdit: (() -> Unit)? = null) {
     if (languages == null || languages.isEmpty) {
@@ -560,7 +560,7 @@ internal fun LanguageSection(languages: GameLanguages?, onEdit: (() -> Unit)? = 
         kinds.filter { it.second.isNotEmpty() }.forEach { (label, list) ->
             Column {
                 Caption(label)
-                Text(list.joinToString(", ") { it.label })
+                Text(Language.relevant(list).joinToString(", ") { it.label })
             }
         }
         Caption(
@@ -588,6 +588,7 @@ private fun LanguageDialog(
         mutableStateOf(current?.subtitleLanguages.orEmpty().joinToString(",") { it.code.toString() })
     }
     val columns = listOf("Voces" to audio, "Textos" to text, "Subtítulos" to subtitles)
+    var all by rememberSaveable { mutableStateOf(false) }
     fun save() = onSave(Language.parse(audio.value), Language.parse(text.value), Language.parse(subtitles.value))
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -606,7 +607,7 @@ private fun LanguageDialog(
                     }
                 }
                 LazyColumn(Modifier.weight(1f, fill = false)) {
-                    items(Language.entries) { language ->
+                    items(if (all) Language.entries else Language.MAIN) { language ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(language.label, Modifier.weight(1f))
                             columns.forEach { (label, codes) ->
@@ -622,6 +623,7 @@ private fun LanguageDialog(
                             }
                         }
                     }
+                    if (!all) item { TextButton(onClick = { all = true }) { Text("Ver más idiomas") } }
                 }
                 if (current?.byHand == true) {
                     TextButton(onClick = { onSave(emptySet(), emptySet(), emptySet()); onDismiss() }) {

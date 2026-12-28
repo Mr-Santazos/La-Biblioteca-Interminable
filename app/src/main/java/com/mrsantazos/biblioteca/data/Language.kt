@@ -34,6 +34,13 @@ enum class Language(val code: Int, val label: String) {
     ;
 
     companion object {
+        /** Los que interesan, por orden. */
+        val MAIN = listOf(SPANISH, LATIN_AMERICAN, ENGLISH)
+
+        /** Solo los que interesan. Si no hay ninguno, todos. */
+        fun relevant(languages: Collection<Language>): List<Language> =
+            MAIN.filter { it in languages }.ifEmpty { languages.sorted() }
+
         private val byCode = entries.associateBy { it.code }
 
         fun parse(codes: String): Set<Language> =

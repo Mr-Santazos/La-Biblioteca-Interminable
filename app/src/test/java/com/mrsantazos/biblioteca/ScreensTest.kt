@@ -526,15 +526,21 @@ class ScreensTest {
         compose.onNodeWithText("Textos y subtítulos en castellano, sin doblar").assertExists()
         compose.onNodeWithText("Según GOG. En otras tiendas puede cambiar.").performScrollTo()
         capture("ficha-idiomas-gog")
+        spoken = GameLanguages(4, audio = "10,2", text = "2,0,27,1,5", subtitles = "0,2")
+        compose.onNodeWithText("Francés, Japonés").assertExists() // No hay ninguno de los que interesan.
+        compose.onNodeWithText("Castellano, Español de Latinoamérica, Inglés").assertExists()
         spoken = GameLanguages(4, text = "0,5", source = "Nintendo")
         compose.onNodeWithText("En castellano, aunque no se sabe si las voces también").assertExists()
         spoken = null
         compose.onNodeWithText("Poner idiomas").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Voces: Alemán").assertDoesNotExist()
         compose.onNodeWithContentDescription("Voces: Castellano").performClick()
         compose.onNodeWithContentDescription("Textos: Castellano").performClick()
         compose.onNodeWithContentDescription("Textos: Inglés").performClick()
         compose.onNodeWithContentDescription("Textos: Inglés").performClick()
         captureDialog("poner-idiomas")
+        compose.onNodeWithText("Ver más idiomas").performClick()
+        compose.onNodeWithContentDescription("Voces: Alemán").assertExists()
         compose.onNodeWithText("Guardar").performClick()
         assertEquals(listOf(setOf(Language.SPANISH), setOf(Language.SPANISH), emptySet()), chosen)
 
