@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.9.1
+
+El icono de la aplicación lleva la consola con los cartuchos sobre el BI.
+
 ## 0.9.0
 
 Toda la aplicación con el estilo de videoclub, y las cuentas en la barra de abajo.
