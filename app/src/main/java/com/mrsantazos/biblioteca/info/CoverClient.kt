@@ -162,15 +162,22 @@ class CoverClient(
     }
 }
 
-/** Wikipedia, entre otras, rechaza el que OkHttp pone por defecto. */
-internal const val PUBLIC_USER_AGENT = "GameLibraryAndroid/1.0"
+private const val APP_NAME = "GameLibraryAndroid/1.0"
+
+/** Dirección en la que Wikipedia puede avisar si la aplicación le da problemas. Sin ella contesta con un error 403. */
+internal const val WIKIPEDIA_CONTACT = "https://github.com/Mr-Santazos/La-Biblioteca-Interminable"
+
+/** Con qué nombre se presenta la aplicación. El contacto solo se da a Wikipedia, que lo exige. */
+internal fun userAgentFor(host: String, contact: String = WIKIPEDIA_CONTACT): String {
+    val wikipedia = host.endsWith(".wikipedia.org") || host.endsWith(".wikimedia.org")
+    return if (wikipedia) "$APP_NAME ($contact)" else APP_NAME
+}
 
 /** Consulta sin sesión, identificada con un nombre genérico. */
-internal suspend fun OkHttpClient.getPublic(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement = fetchJson(
-    Request.Builder().url(url.toHttpUrl().newBuilder().apply(params).build())
-        .header("User-Agent", PUBLIC_USER_AGENT)
-        .build(),
-)
+internal suspend fun OkHttpClient.getPublic(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement {
+    val address = url.toHttpUrl().newBuilder().apply(params).build()
+    return fetchJson(Request.Builder().url(address).header("User-Agent", userAgentFor(address.host)).build())
+}
 
 /** Carátulas verticales. En los juegos recientes su dirección no se puede deducir y hay que preguntarla. */
 internal suspend fun steamCovers(http: OkHttpClient, apiUrl: String, appIds: List<Long>): Map<Long, String> {

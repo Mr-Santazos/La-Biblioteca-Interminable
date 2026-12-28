@@ -3,6 +3,7 @@ package com.mrsantazos.biblioteca
 import android.app.Application
 import android.content.Context
 import android.webkit.WebSettings
+import androidx.core.content.edit
 import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -14,8 +15,8 @@ import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.CoverFiles
 import com.mrsantazos.biblioteca.info.GameInfoClient
-import com.mrsantazos.biblioteca.info.PUBLIC_USER_AGENT
 import com.mrsantazos.biblioteca.info.SourceHealth
+import com.mrsantazos.biblioteca.info.userAgentFor
 import com.mrsantazos.biblioteca.stores.AmazonClient
 import com.mrsantazos.biblioteca.stores.BattleNetClient
 import com.mrsantazos.biblioteca.stores.EaClient
@@ -53,10 +54,11 @@ class BibliotecaApp : Application(), SingletonImageLoader.Factory {
         .build()
 }
 
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
     val http = OkHttpClient()
     val imageHttp = http.newBuilder().addInterceptor { chain ->
-        chain.proceed(chain.request().newBuilder().header("User-Agent", PUBLIC_USER_AGENT).build())
+        val request = chain.request()
+        chain.proceed(request.newBuilder().header("User-Agent", userAgentFor(request.url.host)).build())
     }.build()
     private val database =
         Room.databaseBuilder(context, BibliotecaDatabase::class.java, "biblioteca.db").build()
@@ -89,5 +91,20 @@ class AppContainer(context: Context) {
         )
     }
     val scheduler by lazy { WorkScheduler(context) }
+
+    /** Reanuda las descargas pendientes. La primera vez tras actualizar, repite antes lo que falló con Wikipedia. */
+    suspend fun resumeDownloads() {
+        val done = context.getSharedPreferences("once", Context.MODE_PRIVATE)
+        if (!done.getBoolean(WIKIPEDIA_FIX, false)) {
+            repository.retryAfterWikipediaFix()
+            done.edit { putBoolean(WIKIPEDIA_FIX, true) }
+        }
+        scheduler.fetchInfo()
+    }
+
     val updater = Updater(context, UpdateClient(http, BuildConfig.VERSION_NAME), MainScope())
+
+    private companion object {
+        const val WIKIPEDIA_FIX = "wikipedia-fix"
+    }
 }

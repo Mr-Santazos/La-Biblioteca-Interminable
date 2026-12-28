@@ -231,6 +231,12 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.recheckCovers()
     }
 
+    /** Hasta la 0.2.10 Wikipedia rechazaba a la aplicación: se repite lo que pudo quedarse sin encontrar. */
+    suspend fun retryAfterWikipediaFix() = db.withTransaction {
+        dao.retryMissingInfo()
+        dao.recheckWikipediaCovers()
+    }
+
     /** La carátula que se ha encontrado, o nulo si vale la que había o no hay ninguna. */
     suspend fun setCheckedCover(id: Long, coverUrl: String?) = db.withTransaction {
         dao.setCheckedCover(id, coverUrl, System.currentTimeMillis())

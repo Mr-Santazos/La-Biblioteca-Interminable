@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.11
+
+Vuelve a encontrar carátulas y fichas en Wikipedia.
+
+- La aplicación se identifica ante Wikipedia con el enlace a este repositorio, como pide a todas las aplicaciones.
+- Al actualizar, repasa sola los juegos que se quedaron sin carátula o sin ficha.
+
 ## 0.2.10
 
 La descarga ya no se bloquea cuando falla un juego o una web.

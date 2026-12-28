@@ -213,6 +213,19 @@ class LibraryRepositoryTest {
         assertEquals(missing, repository.nextWithoutInfo()?.id)
     }
 
+    @Test fun `tras arreglar Wikipedia solo se repasa lo que falta`() = runBlocking {
+        val (complete, missing, wikipedia) = listOf("Portal 2", "Raro", "Okami").map { repository.addManual(it, Store.PHYSICAL, "PS2") }
+        repository.setFoundInfo(complete, found)
+        repository.setFoundInfo(missing, null)
+        repository.setFoundInfo(wikipedia, found.copy(coverUrl = "https://upload.wikimedia.org/o.jpg"))
+        listOf(complete, missing, wikipedia).forEach { repository.setCheckedCover(it, null) }
+        repository.retryAfterWikipediaFix()
+        assertEquals(missing, repository.nextWithoutInfo()?.id)
+        assertNull(repository.currentGame(missing)?.infoCheckedAt)
+        assertEquals(wikipedia, repository.nextWithoutInfo(after = missing)?.id)
+        assertNull(repository.nextWithoutInfo(after = wikipedia))
+    }
+
     @Test fun `quitar la ultima copia manual borra el juego`() = runBlocking {
         repository.addManual("Okami", Store.PHYSICAL, "PS2")
         repository.addManual("Okami", Store.PHYSICAL, "PS2")

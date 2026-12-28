@@ -6,6 +6,7 @@ import com.mrsantazos.biblioteca.info.GameInfoClient
 import com.mrsantazos.biblioteca.info.SourceFailedException
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.info.SteamBusyException
+import com.mrsantazos.biblioteca.info.userAgentFor
 import com.mrsantazos.biblioteca.stores.StoreException
 import com.mrsantazos.biblioteca.update.UpdateClient
 import kotlinx.coroutines.runBlocking
@@ -144,6 +145,12 @@ class InfoAndUpdateTest {
         assertNull(info.find("Bloodborne", null))
         server.on("/api/storesearch/") { MockResponse(code = 500) }
         assertThrows(SourceFailedException::class.java) { runBlocking { info.find("Bloodborne", null) } }
+    }
+
+    @Test fun `el contacto solo se da a Wikipedia`() {
+        assertEquals("GameLibraryAndroid/1.0 (https://x)", userAgentFor("en.wikipedia.org", "https://x"))
+        assertEquals("GameLibraryAndroid/1.0 (https://x)", userAgentFor("upload.wikimedia.org", "https://x"))
+        assertEquals("GameLibraryAndroid/1.0", userAgentFor("store.steampowered.com", "https://x"))
     }
 
     private fun release(version: String, digest: String) = """{"tag_name":"v$version","body":"Novedades",

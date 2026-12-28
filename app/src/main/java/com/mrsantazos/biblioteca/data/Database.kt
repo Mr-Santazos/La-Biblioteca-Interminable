@@ -51,6 +51,9 @@ interface LibraryDao {
     @Query("UPDATE games SET coverCheckedAt = NULL")
     suspend fun recheckCovers()
 
+    @Query("UPDATE games SET coverCheckedAt = NULL WHERE coverUrl IS NULL OR coverUrl LIKE '%.wikimedia.org/%'")
+    suspend fun recheckWikipediaCovers()
+
     @Query("UPDATE games SET coverUrl = COALESCE(:coverUrl, coverUrl), coverCheckedAt = :now WHERE id = :id AND NOT coverChosen")
     suspend fun setCheckedCover(id: Long, coverUrl: String?, now: Long)
 
