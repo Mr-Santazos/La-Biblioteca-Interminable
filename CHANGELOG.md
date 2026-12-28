@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.3
+
+Marca en azul los juegos que has jugado y no has completado.
+
 ## 0.2.2
 
 Corrige el inicio de sesión de EA, Battle.net, PlayStation y Humble.

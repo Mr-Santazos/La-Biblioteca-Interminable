@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -286,18 +288,11 @@ private fun GameCard(item: GameWithCopies, onClick: () -> Unit) {
                     )
                 }
                 game.metacritic?.let { MetacriticBadge(it, Modifier.align(Alignment.BottomEnd).padding(6.dp)) }
+                val corner = Modifier.align(Alignment.TopEnd).padding(6.dp)
                 if (game.completed) {
-                    Icon(
-                        Icons.Filled.Check,
-                        "Completado",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .background(Color(0xFF2E7D32), CircleShape)
-                            .padding(3.dp)
-                            .size(16.dp),
-                    )
+                    ProgressBadge(Icons.Filled.Check, "Completado", Color(0xFF2E7D32), corner)
+                } else if (game.played) {
+                    ProgressBadge(Icons.Filled.PlayArrow, "Jugado, sin completar", Color(0xFF1565C0), corner)
                 }
             }
         }
@@ -317,15 +312,23 @@ private fun GameCard(item: GameWithCopies, onClick: () -> Unit) {
         )
         if (game.rating > 0) {
             Stars(game.rating, 14.dp, Modifier.padding(top = 2.dp))
-        } else if (!game.played) {
+        } else if (!game.completed) {
             Text(
-                "Sin jugar",
+                if (game.played) "Sin completar" else "Sin jugar",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
+
+@Composable
+private fun ProgressBadge(icon: ImageVector, description: String, color: Color, modifier: Modifier) = Icon(
+    icon,
+    description,
+    tint = Color.White,
+    modifier = modifier.background(color, CircleShape).padding(3.dp).size(16.dp),
+)
 
 @Composable
 private fun EmptyLibrary(syncing: Boolean, onAccounts: () -> Unit, onAdd: () -> Unit) {

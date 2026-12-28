@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -126,6 +128,17 @@ class ScreensTest {
         compose.onNodeWithText("Buscar en tus bibliotecas").performTextInput("witcher")
         compose.onNodeWithText("The Witcher 3: Wild Hunt").assertExists()
         compose.onAllNodesWithText("Control").assertCountEquals(0)
+    }
+
+    @Test fun `distingue lo jugado sin completar`() {
+        showLibrary(dark = true)
+        fun marks(title: String, description: String) =
+            compose.onAllNodes(hasText(title) and hasContentDescription(description))
+        marks("Celeste", "Jugado, sin completar").assertCountEquals(1)
+        marks("Disco Elysium", "Completado").assertCountEquals(1)
+        marks("Disco Elysium", "Jugado, sin completar").assertCountEquals(0)
+        marks("Control", "Jugado, sin completar").assertCountEquals(0)
+        compose.onNode(hasText("The Witcher 3: Wild Hunt") and hasText("Sin completar")).assertExists()
     }
 
     @Test fun `la biblioteca en modo claro`() {
