@@ -1,0 +1,16 @@
+# Novedades
+
+La primera línea de cada versión es la que se ve en el aviso de la aplicación.
+
+## 0.2.0
+
+Más tiendas, carátulas e información de cada juego.
+
+- Enlaza Ubisoft, EA, Amazon, Battle.net, Xbox, PlayStation, Nintendo, Humble e itch.io.
+- Descarga carátula, descripción, género, estudio, fecha, capturas y nota de Metacritic.
+- Avisa de las versiones nuevas y las instala desde la app.
+- Necesita Android 9 o posterior.
+
+## 0.1.0
+
+Primera versión, con Steam, Epic, GOG y juegos físicos.

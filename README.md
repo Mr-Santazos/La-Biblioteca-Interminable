@@ -49,10 +49,11 @@ Hace falta JDK 21 y el SDK de Android 37.1.
 
 ### Publicar una versión
 
-1. Cambiar `versionName` en `app/build.gradle.kts`.
-2. Firmar el APK con `scripts/package.sh` (ver [signing/README.md](signing/README.md)).
-3. Crear en GitHub una versión con la etiqueta `v` y el número, por ejemplo `v0.3.0`, y adjuntar el APK. La primera línea
-   de la descripción es la que se ve en el aviso de la aplicación.
+1. Cambiar `versionName` en `app/build.gradle.kts` y añadir sus novedades a `CHANGELOG.md`.
+2. Subirlo a la rama principal. GitHub Actions pasa las pruebas, firma el APK y publica la versión.
+
+La firma usa dos secretos del repositorio, `KEYSTORE_BASE64` y `KEYSTORE_PASSWORD` (ver
+[signing/README.md](signing/README.md)).
 
 El código está en `app/src/main/java/com/mrsantazos/biblioteca`: `data` (base de datos y unión de juegos), `stores` (una
 clase por tienda), `info` (carátulas y fichas), `sync` (trabajo en segundo plano), `update` (actualizaciones) y `ui`

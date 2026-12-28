@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -17,4 +17,57 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew testDebugUnitTest assembleDebug
+      - run: ./gradlew testDebugUnitTest
+
+  # Publica la versión de app/build.gradle.kts si todavía no está publicada.
+  release:
+    needs: test
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        env:
+          HAS_KEY: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" != true ]; then
+            echo "::notice::Faltan los secretos de firma: no se publica nada."
+          elif gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' > tags && ! grep -qxF "v$version" tags; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.publish
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Firmar
+        if: steps.version.outputs.publish
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          APK: ${{ runner.temp }}/biblioteca-interminable-${{ steps.version.outputs.version }}.apk
+        run: |
+          umask 077
+          printf %s "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/release.jks"
+          printf %s "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/pass"
+          # Gradle no necesita la clave: solo la usa apksigner al final.
+          unset KEYSTORE_BASE64 KEYSTORE_PASSWORD
+          KEYSTORE="$RUNNER_TEMP/release.jks" KEYSTORE_PASS_FILE="$RUNNER_TEMP/pass" scripts/package.sh "$APK"
+          rm "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/pass"
+      - name: Publicar
+        if: steps.version.outputs.publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v v="## $VERSION" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md | sed '/./,$!d' > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "$RUNNER_TEMP/biblioteca-interminable-$VERSION.apk" \
+            --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
