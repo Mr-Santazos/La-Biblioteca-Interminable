@@ -114,6 +114,7 @@ data class LibraryState(
     val games: List<GameWithCopies> = emptyList(),
     /** Con qué filtro se han elegido [games]. */
     val filter: LibraryFilter = LibraryFilter(),
+    /** Con los ocultos, que no cuentan en lo demás: no se van a jugar. */
     val total: Int = 0,
     val duplicated: Int = 0,
     val favorites: Int = 0,
@@ -127,7 +128,35 @@ data class LibraryState(
     val audio: List<Language> = emptyList(),
     val text: List<Language> = emptyList(),
     val subtitles: List<Language> = emptyList(),
-)
+) {
+    companion object {
+        fun of(
+            games: List<GameWithCopies>,
+            genres: Map<Long, List<String>>,
+            languages: Map<Long, GameLanguages>,
+            filter: LibraryFilter,
+        ): LibraryState {
+            val visible = games.filterNot { it.game.hidden }
+            return LibraryState(
+                loading = false,
+                games = filter.apply(games, genres, languages),
+                filter = filter,
+                total = games.size,
+                duplicated = visible.count { it.isDuplicated },
+                favorites = visible.count { it.game.favorite },
+                halfway = visible.count { it.game.played && !it.game.completed },
+                completed = visible.count { it.game.completed },
+                unplayed = visible.count { !it.game.played && !it.game.completed },
+                hidden = games.size - visible.size,
+                stores = visible.flatMap { item -> item.copies.map { it.store } }.distinct().sorted(),
+                genres = visible.flatMap { genres[it.game.id].orEmpty() }.distinct().sortedBy(TitleNormalizer::searchable),
+                audio = Language.MAIN.filter { language -> languages.values.any { language in it.audioLanguages } },
+                text = Language.MAIN.filter { language -> languages.values.any { language in it.textLanguages } },
+                subtitles = Language.MAIN.filter { language -> languages.values.any { language in it.subtitleLanguages } },
+            )
+        }
+    }
+}
 
 class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     private val _filter = MutableStateFlow(LibraryFilter())
@@ -136,24 +165,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     val state: StateFlow<LibraryState> = combine(
         repository.games, repository.genres, repository.languages, _filter,
     ) { games, genres, languages, filter ->
-        val visible = games.filterNot { it.game.hidden }
-        LibraryState(
-            loading = false,
-            games = filter.apply(games, genres, languages),
-            filter = filter,
-            total = visible.size,
-            duplicated = visible.count { it.isDuplicated },
-            favorites = visible.count { it.game.favorite },
-            halfway = visible.count { it.game.played && !it.game.completed },
-            completed = visible.count { it.game.completed },
-            unplayed = visible.count { !it.game.played && !it.game.completed },
-            hidden = games.size - visible.size,
-            stores = visible.flatMap { item -> item.copies.map { it.store } }.distinct().sorted(),
-            genres = visible.flatMap { genres[it.game.id].orEmpty() }.distinct().sortedBy(TitleNormalizer::searchable),
-            audio = Language.MAIN.filter { language -> languages.values.any { language in it.audioLanguages } },
-            text = Language.MAIN.filter { language -> languages.values.any { language in it.textLanguages } },
-            subtitles = Language.MAIN.filter { language -> languages.values.any { language in it.subtitleLanguages } },
-        )
+        LibraryState.of(games, genres, languages, filter)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
 
     fun setHidden(id: Long, hidden: Boolean) {

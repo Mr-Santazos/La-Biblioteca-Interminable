@@ -144,7 +144,7 @@ fun LibraryScreen(
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             when {
                 state.loading -> Unit
-                state.total + state.hidden == 0 -> EmptyLibrary(syncing, onAccounts, onAdd)
+                state.total == 0 -> EmptyLibrary(syncing, onAccounts, onAdd)
                 state.games.isEmpty() -> Message("Ningún juego coincide") {
                     TextButton(onClick = { onFilter { LibraryFilter(sortBy = it.sortBy) } }) { Text("Quitar filtros") }
                 }
@@ -194,10 +194,13 @@ private fun Counts(state: LibraryState) {
             Count(state.total, if (state.total == 1) "juego" else "juegos", null)
             parts.forEach { (number, label, color) -> Count(number, label, color) }
         }
-        Row(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
+        // Lo que queda sin color son los ocultos.
+        val rest = state.total - parts.sumOf { it.first }
+        Row(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
             parts.filter { it.first > 0 }.forEach { (number, _, color) ->
                 Box(Modifier.weight(number.toFloat()).fillMaxHeight().background(color))
             }
+            if (rest > 0) Spacer(Modifier.weight(rest.toFloat()))
         }
     }
 }
@@ -273,7 +276,7 @@ private fun Header(
         TextButton(onClick = onAccounts, modifier = Modifier.padding(end = 8.dp)) { Text("Cuentas") }
     }
     if (state.total > 0) Counts(state)
-    if (state.total + state.hidden == 0) return
+    if (state.total == 0) return
 
     TextField(
         value = filter.query,

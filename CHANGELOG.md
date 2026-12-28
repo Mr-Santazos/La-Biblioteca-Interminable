@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.7.2
+
+Los juegos ocultos cuentan en el total, pero no entre los que quedan sin jugar.
+
 ## 0.7.1
 
 Logo e icono nuevos, con videojuegos físicos en lugar de libros.

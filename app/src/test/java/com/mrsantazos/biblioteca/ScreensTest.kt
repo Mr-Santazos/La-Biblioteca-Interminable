@@ -330,6 +330,20 @@ class ScreensTest {
         assertEquals(listOf("ver", "quitar", "ficha", "buscar"), done)
     }
 
+    @Test fun `los ocultos cuentan en el total pero no en los que quedan por jugar`() {
+        val all = listOf(
+            game("Hades", Store.STEAM to "", played = true),
+            game("Okami", Store.STEAM to ""),
+            game("Demo", Store.STEAM to "").let { it.copy(game = it.game.copy(hidden = true)) },
+        )
+        val state = LibraryState.of(all, emptyMap(), emptyMap(), LibraryFilter())
+        assertEquals(listOf(3, 1, 0, 1, 1), listOf(state.total, state.halfway, state.completed, state.unplayed, state.hidden))
+        assertEquals(2, state.games.size)
+        show { LibraryScreen(state, LibraryFilter(), false, UpdateState.None, {}, {}, {}, { _, _ -> }, {}, {}) }
+        compose.onNodeWithContentDescription("3 juegos, 1 a medias, 0 completados, 1 sin jugar").assertExists()
+        capture("contador")
+    }
+
     @Test fun `el icono`() {
         show {
             Row {
@@ -518,7 +532,7 @@ class ScreensTest {
             val state = LibraryState(
                 loading = false,
                 games = filter.apply(all),
-                total = all.count { !it.game.hidden },
+                total = all.size,
                 hidden = all.count { it.game.hidden },
             )
             LibraryScreen(
