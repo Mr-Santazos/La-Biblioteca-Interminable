@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.6.3
+
+Al cambiar un filtro o el orden, la lista vuelve al principio.
+
 ## 0.6.2
 
 Al filtrar o buscar en la biblioteca, se dice cuántos juegos salen.

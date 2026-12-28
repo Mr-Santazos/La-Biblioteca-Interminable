@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,6 +94,9 @@ fun LibraryScreen(
     onReview: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
+    val grid = rememberLazyGridState()
+    // Con el filtro de los juegos que ya se ven: si no, se movería la lista anterior.
+    BackToTopWhenChanged(state.filter) { grid.scrollToItem(0) }
     Scaffold(
         bottomBar = bottomBar,
         floatingActionButton = {
@@ -128,6 +132,7 @@ fun LibraryScreen(
                 }
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
+                    state = grid,
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,

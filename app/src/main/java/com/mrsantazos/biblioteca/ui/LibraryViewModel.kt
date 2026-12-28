@@ -112,6 +112,8 @@ data class LibraryFilter(
 data class LibraryState(
     val loading: Boolean = true,
     val games: List<GameWithCopies> = emptyList(),
+    /** Con qué filtro se han elegido [games]. */
+    val filter: LibraryFilter = LibraryFilter(),
     val total: Int = 0,
     val duplicated: Int = 0,
     val favorites: Int = 0,
@@ -138,6 +140,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         LibraryState(
             loading = false,
             games = filter.apply(games, genres, languages),
+            filter = filter,
             total = visible.size,
             duplicated = visible.count { it.isDuplicated },
             favorites = visible.count { it.game.favorite },

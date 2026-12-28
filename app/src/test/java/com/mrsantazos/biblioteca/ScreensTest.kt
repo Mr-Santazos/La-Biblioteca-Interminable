@@ -5,6 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -149,6 +153,7 @@ class ScreensTest {
     private fun state(filter: LibraryFilter) = LibraryState(
         loading = false,
         games = filter.apply(games, genres, languages),
+        filter = filter,
         audio = listOf(Language.SPANISH, Language.ENGLISH),
         text = listOf(Language.SPANISH, Language.ENGLISH),
         total = games.size,
@@ -211,6 +216,37 @@ class ScreensTest {
         compose.onAllNodesWithText("Hades").assertCountEquals(0)
         compose.onNode(hasText("Control") and hasClickAction()).assertExists()
         capture("filtros")
+    }
+
+    @Test fun `al filtrar u ordenar la lista vuelve al principio`() {
+        val many = (10..90).map { game("Juego $it", Store.STEAM to "", metacritic = 100 - it) }
+        var filter by mutableStateOf(LibraryFilter())
+        var visible by mutableStateOf(true)
+        show {
+            val saved = rememberSaveableStateHolder()
+            if (visible) {
+                saved.SaveableStateProvider("biblioteca") {
+                    val state = LibraryState(false, filter.apply(many), filter, total = many.size, favorites = 1)
+                    LibraryScreen(state, filter, false, UpdateState.None, {}, { filter = it(filter) }, {}, { _, _ -> }, {}, {})
+                }
+            }
+        }
+        fun scroll() = compose.onNode(hasScrollToIndexAction()).performScrollToIndex(70)
+        scroll()
+        compose.onNodeWithText("Juego 10").assertDoesNotExist()
+        filter = filter.copy(sortBy = SortBy.METACRITIC)
+        compose.onNodeWithText("Juego 10").assertIsDisplayed()
+        scroll()
+        filter = filter.copy(stores = setOf(Store.STEAM))
+        compose.onNodeWithText("Juego 10").assertIsDisplayed()
+
+        // Al volver de una ficha se sigue por donde se iba.
+        scroll()
+        visible = false
+        compose.waitForIdle()
+        visible = true
+        compose.onNodeWithText("Juego 10").assertDoesNotExist()
+        compose.onNodeWithText("Juego 80").assertExists()
     }
 
     @Test fun `marcar un favorito y ver solo los favoritos`() {
