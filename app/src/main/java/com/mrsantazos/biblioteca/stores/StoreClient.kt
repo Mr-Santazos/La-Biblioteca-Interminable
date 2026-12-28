@@ -61,11 +61,14 @@ class StoreException(message: String) : IOException(message)
  *
  * @property blankPage dirección que se sustituye por una página vacía. Sirve cuando la tienda termina en una
  * página que da error: el navegador la cambiaría por la suya y [script] ya no vería los datos de la tienda.
+ * @property settleMillis tiempo que hay que seguir en la página final antes de darla por buena. Sirve cuando la
+ * tienda la enseña un momento y después pide el segundo paso de la verificación.
  */
 class WebLogin(
     val url: String,
     val script: String? = null,
     val blankPage: String? = null,
+    val settleMillis: Long = 0,
     val isDone: (url: String, cookies: SessionCookies) -> Boolean,
 )
 

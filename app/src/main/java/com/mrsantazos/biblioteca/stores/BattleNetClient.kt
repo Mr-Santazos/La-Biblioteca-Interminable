@@ -13,7 +13,8 @@ class BattleNetClient(
     override val store = Store.BATTLENET
     override val cookieUrls = listOf("https://account.battle.net", "https://eu.account.battle.net", "https://battle.net")
 
-    override fun webLogin() = WebLogin("https://account.battle.net/overview") { url, _ ->
+    // Se empieza por la petición de acceso: la página de la cuenta también se abre sin haber iniciado sesión.
+    override fun webLogin() = WebLogin("https://account.battle.net/oauth2/authorization/account-settings") { url, _ ->
         url.substringBefore('?').trimEnd('/').let {
             it == "https://account.battle.net" || it == "https://account.battle.net/overview"
         }

@@ -2,6 +2,8 @@ package com.mrsantazos.biblioteca.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -110,6 +112,8 @@ private fun LoginWebView(login: WebLogin, cookies: SessionCookies, onCode: (Stri
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
             WebView(context).apply {
+                // Sin esto la altura depende del contenido, y las páginas que ocupan «toda la pantalla» miden cero.
+                layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -153,7 +157,13 @@ private class LoginWebClient(
         return WebResourceResponse("text/html", "utf-8", "<!DOCTYPE html><html></html>".byteInputStream())
     }
 
-    override fun onPageFinished(view: WebView, url: String) = check(view, url)
+    override fun onPageFinished(view: WebView, url: String) {
+        if (login.settleMillis == 0L) {
+            check(view, url)
+        } else if (!done && login.isDone(url, cookies)) {
+            view.postDelayed({ view.url?.let { check(view, it) } }, login.settleMillis)
+        }
+    }
 
     private fun check(view: WebView, url: String) {
         if (done || !login.isDone(url, cookies)) return

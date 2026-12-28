@@ -13,10 +13,12 @@ import com.mrsantazos.biblioteca.stores.StoreClient
 import com.mrsantazos.biblioteca.stores.UbisoftClient
 import com.mrsantazos.biblioteca.stores.XboxClient
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import mockwebserver3.MockResponse
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,24 +54,31 @@ class MoreStoresTest {
     }
 
     @Test fun ea() = runBlocking<Unit> {
-        server.on("/connect/auth", """{"access_token":"a","expires_in":"14400"}""")
+        fun back(fragment: String) =
+            MockResponse(302, headersOf("Location", "https://www.ea.com/static-pages/auth.html#$fragment"))
+        server.on("/connect/auth") { MockResponse(302, headersOf("Location", "/connect/auth2")) }
+        server.on("/connect/auth2") { back("access_token=a%3D&token_type=Bearer&expires_in=14400") }
         server.on("/graphql") { request ->
             MockResponse(
-                body = if ("ownedGameProducts" in request.body!!.utf8()) {
+                body = if ("ownedGameProducts" in request.url.queryParameter("query")!!) {
                     """{"data":{"me":{"ownedGameProducts":{"items":[
                         {"originOfferId":"o1","product":{"name":"Dead Space","gameSlug":"dead-space","baseItem":{"gameType":"BASE_GAME"}}},
-                        {"originOfferId":"o2","product":{"name":"Traje","gameSlug":"traje","baseItem":{"gameType":"EXPANSION"}}}]}}}}"""
+                        {"originOfferId":"o2","product":{"name":"Traje","gameSlug":"traje","baseItem":{"gameType":"EXPANSION"}}},
+                        {"originOfferId":"o3","product":null},
+                        {"originOfferId":"o4","product":{"name":"Prueba","gameSlug":"p","trialDetails":{"trialType":"PLAY_FIRST_TRIAL"}}}]}}}}"""
                 } else {
-                    """{"data":{"me":{"id":"7","player":{"displayName":"Dani"}}}}"""
+                    """{"data":{"me":{"player":{"pd":"7","displayName":"Dani"}}}}"""
                 },
             )
         }
         val client = EaClient(http, server.url, "${server.url}/graphql")
         val session = client.login("")
         assertEquals("Dani", session.displayName)
+        assertEquals("7", session.accountId)
+        assertEquals("Bearer a=", server.last("/graphql").headers["Authorization"])
         assertEquals(listOf("Dead Space"), titles(client, session))
 
-        server.on("/connect/auth", """{"error":"login_required"}""")
+        server.on("/connect/auth") { back("error=login_required") }
         assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("") } }
     }
 
@@ -108,6 +117,9 @@ class MoreStoresTest {
         )
         server.on("/api/classic-games", """{"classicGames":[{"localizedGameName":"Diablo II"}]}""")
         val client = BattleNetClient(http, server.url)
+        val login = client.webLogin()
+        assertFalse(login.isDone(login.url, NoCookies))
+        assertTrue(login.isDone("https://account.battle.net/overview", NoCookies))
         assertEquals(listOf("Diablo IV", "Diablo II"), titles(client, client.login("")))
         server.on("/api/games-and-subs") { MockResponse(code = 401) }
         assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("") } }
@@ -144,14 +156,18 @@ class MoreStoresTest {
                 {"titleId":"CUSA1","name":"Bloodborne","image":{"url":"https://img/b.png"}}]}}}""",
         )
         server.on("/gamelist/v2/users/me/titles", """{"titles":[{"titleId":"CUSA1","playDuration":"PT2H30M5S"}],"nextOffset":null}""")
-        val client = PlayStationClient(http, server.url, "${server.url}/op", server.url)
+        val client = PlayStationClient(http, server.url, "${server.url}/signin", "${server.url}/op", server.url)
         val session = client.login("")
-        assertTrue("code=v3.ABC" in server.last("/token").body!!.utf8())
         val game = client.library(session, emptySet()).games.single()
         assertEquals("Bloodborne", game.title)
         assertEquals(150, game.playtimeMinutes)
+        assertTrue("code=v3.ABC" in server.last("/token").body!!.utf8())
 
-        server.on("/authorize") { MockResponse(302, headersOf("Location", "https://my.account.sony.com/?error=login_required")) }
+        // Sony puede rechazar los datos de la aplicación para móvil: se pierde el tiempo, no los juegos.
+        server.on("/token") { MockResponse(code = 401) }
+        assertEquals(listOf("Bloodborne"), titles(client, session))
+
+        server.on("/op", """{"errors":[{"message":"Access denied"}],"data":{"purchasedTitlesRetrieve":null}}""")
         assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("") } }
     }
 
@@ -178,16 +194,48 @@ class MoreStoresTest {
     }
 
     @Test fun humble() = runBlocking<Unit> {
-        server.on("/home/library", """<script id="user-home-json-data" type="application/json">{"gamekeys":["k1"]}</script>""")
+        // Next.js reparte los datos en trozos que pueden partir una fila por la mitad.
+        fun page(rows: String) = "<html>" + rows.chunked(40).joinToString("") {
+            "<script>self.__next_f.push([1,${JsonPrimitive(it)}])</script>"
+        } + "</html>"
+        server.on("/home/library") { request ->
+            val number = request.url.queryParameter("page") ?: "1"
+            MockResponse(
+                body = page(
+                    """
+                    1:"${'$'}Sreact.fragment"
+                    2:["${'$'}","div",null,{"user":{"logged_in":true},"pagination":{"totalPages":2},"items":[
+                    """.trimIndent().trimEnd() +
+                        """{"id":"i$number","title":"Lote $number","itemType":"content-entitlement","href":"/home/library/p$number"}]}]""",
+                ),
+            )
+        }
+        fun purchase(downloads: String) =
+            page("""2:T8,año
+1:{3:["${'$'}","div",null,{"userLibraryItem":{"title":"Lote","entitlements":{"downloads":[$downloads]}}}]""")
         server.on(
-            "/api/v1/orders",
-            """{"k1":{"subproducts":[
-                {"machine_name":"bastion","human_name":"Bastion","downloads":[{"platform":"windows","download_struct":[{}]}]},
-                {"machine_name":"ost","human_name":"Banda sonora","downloads":[{"platform":"audio","download_struct":[{}]}]}]}}""",
+            "/home/library/p1",
+            purchase(
+                """{"id":"a","title":"Bastion","downloads":[{"key":"bastion_windows","platform":"windows","downloadStruct":[{"name":"Download"}]}]},
+                {"id":"b","title":"Banda sonora","downloads":[{"key":"ost_audio","platform":"audio","downloadStruct":[{"name":"MP3"}]}]}"""
+                    .replace("\n", ""),
+            ),
+        )
+        server.on(
+            "/home/library/p2",
+            purchase("""{"id":"c","title":"Fez","downloads":[{"key":"fez_linux","platform":"linux","downloadStruct":[{"name":"x"}]}]}"""),
         )
         val client = HumbleClient(http, server.url)
-        assertEquals(listOf("Bastion"), titles(client, client.login("")))
-        assertEquals("k1", server.last("/api/v1/orders").url.queryParameter("gamekeys"))
+        val library = client.library(client.login(""), setOf("antiguo"))
+        assertEquals(listOf("Bastion", "Fez"), library.games.map { it.title })
+        assertEquals(setOf("bastion", "fez"), library.ownedIds)
+
+        // Si falta una compra por leer, no se dan por perdidos los juegos que ya se conocían.
+        server.on("/home/library/p2") { MockResponse(code = 404) }
+        assertEquals(setOf("bastion", "antiguo"), client.library(Credentials("x"), setOf("antiguo")).ownedIds)
+
+        server.on("/home/library", page("""1:{"user":{"logged_in":false}}"""))
+        assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("") } }
     }
 
     @Test fun itch() = runBlocking<Unit> {

@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.2
+
+Corrige el inicio de sesión de EA, Battle.net, PlayStation y Humble.
+
+- Humble ha cambiado su web: la app lee ahora la nueva.
+
 ## 0.2.1
 
 Corrige el error al enlazar Ubisoft.
