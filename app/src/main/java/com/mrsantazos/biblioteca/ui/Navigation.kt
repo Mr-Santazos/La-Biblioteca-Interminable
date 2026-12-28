@@ -46,6 +46,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal object LibraryRoute
 @Serializable internal object AddRoute
 @Serializable internal object AccountsRoute
+@Serializable internal object SameGamesRoute
 @Serializable internal object WishImportRoute
 @Serializable internal data class GameRoute(val id: Long)
 @Serializable internal data class CoverWebRoute(val id: Long, val title: String)
@@ -61,6 +62,7 @@ fun BibliotecaNavigation(container: AppContainer) {
     val library = viewModel { LibraryViewModel(repository) }
     val syncing by container.scheduler.isSyncing.collectAsStateWithLifecycle(false)
 
+    val suggestions by repository.suggestions.collectAsStateWithLifecycle(emptyList())
     val download by remember {
         combine(repository.infoCount, container.scheduler.infoWork, InfoProgress::of)
     }.collectAsStateWithLifecycle(null)
@@ -95,6 +97,8 @@ fun BibliotecaNavigation(container: AppContainer) {
                     onContinueDownload = continueDownload,
                     onQueue = library::setQueued,
                     onFavorite = library::setFavorite,
+                    suggestions = suggestions.size,
+                    onReview = { nav.navigate(SameGamesRoute) },
                     bottomBar = bar,
                 )
                 HomeTab.QUEUE -> {
@@ -113,6 +117,28 @@ fun BibliotecaNavigation(container: AppContainer) {
                 }
                 HomeTab.WISHES -> WishTab(container, onImport = { nav.navigate(WishImportRoute) }, bottomBar = bar)
             }
+        }
+        composable<SameGamesRoute> {
+            val merged by remember {
+                combine(repository.automaticMerges, repository.games) { merges, games ->
+                    val byId = games.associateBy { it.game.id }
+                    merges.mapNotNull { merge -> byId[merge.intoId]?.takeIf { merge.copiesIn(it).isNotEmpty() }?.let { merge to it } }
+                }.flowOn(Dispatchers.Default)
+            }.collectAsStateWithLifecycle(emptyList())
+            SameGamesScreen(
+                suggestions = suggestions,
+                merged = merged,
+                onMerge = { writes.launch { repository.merge(it.from.game.id, it.into.game.id) } },
+                onKeepApart = { writes.launch { repository.keepApart(it.from.game.id, it.into.game.id) } },
+                onUnmerge = {
+                    writes.launch {
+                        repository.unmerge(it.id)
+                        container.scheduler.fetchInfo()
+                    }
+                },
+                onOpenGame = { nav.navigate(GameRoute(it)) },
+                onBack = { nav.popBackStack() },
+            )
         }
         composable<WishImportRoute> {
             WishImportScreen(
@@ -200,6 +226,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                 onUnlink = { store -> writes.launch { container.storeSync.unlink(store) } },
                 onSync = container.scheduler::syncNow,
                 onContinueDownload = continueDownload,
+                onReviewMerges = { nav.navigate(SameGamesRoute) },
                 onRetryInfo = {
                     writes.launch {
                         repository.retryMissingInfo()

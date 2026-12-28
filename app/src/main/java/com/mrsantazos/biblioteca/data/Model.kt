@@ -141,7 +141,7 @@ data class GameWithCopies(
 }
 
 /**
- * Recuerda cómo eran dos juegos antes de unirlos a mano, para poder deshacerlo.
+ * Recuerda cómo eran dos juegos antes de unirlos, para poder deshacerlo.
  *
  * [intoId] no es una clave ajena a propósito: si ese juego se une después a otro, su identificador vuelve al
  * deshacer esa segunda unión, y con él las que ya tenía.
@@ -156,7 +156,25 @@ data class Merge(
     val into: String,
     /** Las copias que aportó el juego unido, separadas por comas. */
     val copyIds: String,
-)
+    /** Por qué los ha unido la aplicación. Vacío si los unió el usuario. */
+    @ColumnInfo(defaultValue = "") val reason: String = "",
+) {
+    val automatic get() = reason.isNotEmpty()
+
+    /** Las copias de [item] que vinieron con esta unión y no se han separado una a una. */
+    fun copiesIn(item: GameWithCopies): List<Copy> {
+        val ids = copyIds.split(',')
+        return item.copies.filter { it.id.toString() in ids }
+    }
+}
+
+/** Dos títulos normalizados que el usuario ha separado, o ha dicho que son juegos distintos: no se vuelven a unir solos. */
+@Entity(tableName = "kept_apart", primaryKeys = ["first", "second"])
+data class KeptApart(val first: String, val second: String) {
+    companion object {
+        fun of(a: String, b: String) = if (a <= b) KeptApart(a, b) else KeptApart(b, a)
+    }
+}
 
 enum class WishSource(val label: String) { STEAM("Steam"), INSTANT_GAMING("Instant Gaming") }
 

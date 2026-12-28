@@ -38,6 +38,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val container = (applicationContext as BibliotecaApp).container
         container.storeSync.syncAll()
+        container.repository.mergeSameGames()
         container.wishlist.refresh()
         WorkScheduler(applicationContext).fetchInfo()
         return Result.success()
@@ -75,6 +76,8 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             setProgress(workDataOf(TITLE to title, WAITING to waiting))
             if (foreground) showNotification(title)
         }
+        // Con las notas y las fichas se reconocen más juegos repetidos.
+        container.repository.mergeSameGames()
         return when (outcome) {
             InfoDownloader.Outcome.DONE -> Result.success()
             InfoDownloader.Outcome.MORE -> {

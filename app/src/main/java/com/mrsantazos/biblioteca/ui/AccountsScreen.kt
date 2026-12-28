@@ -48,6 +48,7 @@ fun AccountsScreen(
     onSync: () -> Unit,
     onContinueDownload: () -> Unit,
     onRetryInfo: () -> Unit,
+    onReviewMerges: () -> Unit,
     onBack: () -> Unit,
 ) {
     var unlinking by rememberSaveable { mutableStateOf<Store?>(null) }
@@ -98,6 +99,15 @@ fun AccountsScreen(
             }
             OutlinedButton(onClick = onRetryInfo, modifier = Modifier.fillMaxWidth()) {
                 Text("Buscar la información que falta")
+            }
+            Text("Juegos repetidos", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Las ediciones, las versiones VR y los títulos con subtítulo se unen solos cuando está claro.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onReviewMerges, modifier = Modifier.fillMaxWidth()) {
+                Text("Revisar las uniones automáticas")
             }
         }
     }

@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.4.0
+
+Los juegos repetidos con títulos distintos se unen solos.
+
+- Se unen las ediciones especiales, las versiones VR y los títulos con subtítulo cuando está claro que son el mismo juego.
+- La ficha dice qué se ha unido y por qué, y permite separarlo. Lo que separas no se vuelve a unir.
+- Si hay dudas, la app no une nada: lo sugiere en «Juegos repetidos» para que decidas.
+
 ## 0.3.1
 
 Juegos favoritos.

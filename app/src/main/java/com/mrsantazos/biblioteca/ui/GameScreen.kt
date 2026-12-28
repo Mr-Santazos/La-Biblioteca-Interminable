@@ -114,7 +114,7 @@ fun GameScreen(
 ) {
     val game = item.game
     // Si sus copias ya se han separado una a una, no queda nada que desunir.
-    val undoable = merges.filter { merge -> item.copies.any { it.id.toString() in merge.copyIds.split(',') } }
+    val undoable = merges.filter { it.copiesIn(item).isNotEmpty() }
     var dialog by rememberSaveable { mutableStateOf<GameDialog?>(null) }
     Scaffold(
         topBar = {
@@ -205,6 +205,9 @@ fun GameScreen(
                 }
             }
 
+            val automatic = undoable.filter { it.automatic }
+            if (automatic.isNotEmpty()) AutomaticMerges(item, automatic, actions::unmerge)
+
             info?.let { InfoSection(it) }
 
             Notes(game, actions::setNotes)
@@ -257,6 +260,27 @@ private fun DurationSection(game: Game) {
     }
 }
 
+/** Qué juegos ha juntado la aplicación en este, para corregirlo si está mal. */
+@Composable
+private fun AutomaticMerges(item: GameWithCopies, merges: List<Merge>, onUnmerge: (Merge) -> Unit) {
+    Column {
+        Text("Unidos automáticamente", style = MaterialTheme.typography.titleMedium)
+        merges.forEach { merge ->
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(merge.title, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        merge.copiesIn(item).joinToString(", ") { it.libraryLabel } + ". ${merge.reason}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { onUnmerge(merge) }) { Text("No es el mismo") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UnmergeDialog(item: GameWithCopies, merges: List<Merge>, onDismiss: () -> Unit, actions: GameActions) {
     AlertDialog(
@@ -276,10 +300,10 @@ private fun UnmergeDialog(item: GameWithCopies, merges: List<Merge>, onDismiss: 
                     )
                 }
                 if (merges.isNotEmpty()) {
-                    Text("Juegos que uniste. Vuelven como estaban antes, con su valoración y sus notas.")
+                    Text("Juegos unidos. Vuelven como estaban antes, con su valoración y sus notas.")
                     merges.forEach { merge ->
-                        val copies = item.copies.filter { it.id.toString() in merge.copyIds.split(',') }
-                        option(merge.title, copies.joinToString(", ") { it.libraryLabel }) {
+                        val copies = merge.copiesIn(item).joinToString(", ") { it.libraryLabel }
+                        option(merge.title, if (merge.automatic) "$copies. Unido automáticamente" else copies) {
                             actions.unmerge(merge)
                         }
                     }

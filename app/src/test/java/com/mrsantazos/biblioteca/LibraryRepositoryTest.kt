@@ -79,6 +79,38 @@ class LibraryRepositoryTest {
         assertEquals(true, repository.currentGame(a)?.favorite)
     }
 
+    @Test fun `une solo lo que es el mismo juego y respeta lo que se separa`() = runBlocking {
+        val base = repository.addManual("Skyrim", Store.PHYSICAL, "PS3")
+        val special = repository.addManual("Skyrim Special Edition", Store.PHYSICAL, "PS4")
+        repository.setFoundInfo(special, found.copy(steamAppId = null))
+        repository.addManual("Skyrim VR", Store.PHYSICAL, "PS4")
+        repository.addManual("Skyrim Remastered", Store.PHYSICAL, "PS5")
+        repository.mergeSameGames()
+        assertEquals(setOf("Skyrim", "Skyrim Remastered"), all().map { it.game.title }.toSet())
+        assertEquals("Skyrim Remastered", repository.suggestions.first().single().from.game.title)
+        assertEquals("Puzles", repository.info(base).first()?.genres) // Se queda la ficha que hubiera.
+        val merges = repository.automaticMerges.first()
+        assertEquals(setOf("Skyrim Special Edition", "Skyrim VR"), merges.map { it.title }.toSet())
+
+        merges.forEach { repository.unmerge(it.id) }
+        repository.mergeSameGames()
+        assertEquals(4, all().size)
+        assertTrue(repository.automaticMerges.first().isEmpty())
+
+        val doubt = repository.suggestions.first().first { it.into.game.id == base }
+        repository.keepApart(doubt.from.game.id, base)
+        assertTrue(repository.suggestions.first().none { it.into.game.id == base })
+    }
+
+    @Test fun `una copia separada no vuelve sola`() = runBlocking {
+        val id = repository.addManual("Skyrim", Store.PHYSICAL, "PS3")
+        repository.addManual("Skyrim VR", Store.PHYSICAL, "PS4")
+        repository.mergeSameGames()
+        repository.split(repository.game(id).first()!!.copies.single { it.platform == "PS4" }.id)
+        repository.mergeSameGames()
+        assertEquals(2, all().size)
+    }
+
     @Test fun `los generos se leen por juego`() = runBlocking {
         repository.addManual("Portal 2", Store.PHYSICAL, "PS3")
         val id = all().single().game.id

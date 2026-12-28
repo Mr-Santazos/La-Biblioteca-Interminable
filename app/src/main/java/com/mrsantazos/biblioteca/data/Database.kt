@@ -143,6 +143,17 @@ interface LibraryDao {
 
     @Insert suspend fun insert(merge: Merge): Long
 
+    @Query("SELECT * FROM merges WHERE reason != '' ORDER BY id DESC")
+    fun observeAutomaticMerges(): Flow<List<Merge>>
+
+    @Query("SELECT * FROM kept_apart")
+    fun observeKeptApart(): Flow<List<KeptApart>>
+
+    @Upsert suspend fun saveKeptApart(pairs: List<KeptApart>)
+
+    @Query("UPDATE OR IGNORE game_info SET gameId = :to WHERE gameId = :from")
+    suspend fun moveInfo(from: Long, to: Long)
+
     @Query("SELECT * FROM merges WHERE intoId = :gameId ORDER BY id")
     fun observeMerges(gameId: Long): Flow<List<Merge>>
 
@@ -168,13 +179,14 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class],
-    version = 5,
+    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class],
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {

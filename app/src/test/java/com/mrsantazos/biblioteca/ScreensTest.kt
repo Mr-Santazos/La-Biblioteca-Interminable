@@ -32,6 +32,7 @@ import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.InfoCount
 import com.mrsantazos.biblioteca.data.Merge
+import com.mrsantazos.biblioteca.data.SameGame
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.Wish
@@ -54,8 +55,9 @@ import com.mrsantazos.biblioteca.ui.LibraryFilter
 import com.mrsantazos.biblioteca.ui.LibraryScreen
 import com.mrsantazos.biblioteca.ui.LibraryState
 import com.mrsantazos.biblioteca.ui.QueueScreen
-import com.mrsantazos.biblioteca.ui.UseImageDialog
+import com.mrsantazos.biblioteca.ui.SameGamesScreen
 import com.mrsantazos.biblioteca.ui.SortBy
+import com.mrsantazos.biblioteca.ui.UseImageDialog
 import com.mrsantazos.biblioteca.ui.WishScreen
 import com.mrsantazos.biblioteca.ui.WishedGame
 import com.mrsantazos.biblioteca.ui.formatDuration
@@ -210,6 +212,23 @@ class ScreensTest {
         compose.onNodeWithText("Favoritos (1)").performClick()
         compose.onAllNodesWithText("Celeste").assertCountEquals(0)
         compose.onNode(hasText("Control") and hasClickAction()).assertExists()
+    }
+
+    @Test fun `revisar los juegos repetidos`() {
+        val orwell = game("Orwell", Store.STEAM to "", metacritic = 77)
+        val long = game("Orwell: Keeping an Eye on You", Store.EPIC to "")
+        val hades = games.first { it.game.title == "Hades" }
+        val same = SameGame(long, orwell, false, "Puede ser el mismo juego con subtítulo")
+        val merge = Merge(1, hades.game.id, "Hades Deluxe Edition", "", "", "", "Solo cambia la edición o la versión")
+        val done = mutableListOf<String>()
+        show {
+            SameGamesScreen(
+                listOf(same), listOf(merge to hades), { done += "unir" }, { done += "distintos" }, { done += "separar" }, {}, {},
+            )
+        }
+        capture("juegos-repetidos")
+        listOf("Unir", "Son distintos", "Separar").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("unir", "distintos", "separar"), done)
     }
 
     @Test fun `a igual valoracion decide Metacritic`() {
@@ -396,6 +415,7 @@ class ScreensTest {
         val hades = games.first { it.game.title == "Hades" }
         val merges = listOf(
             Merge(1, hades.game.id, "Hades: Edición física", "", "", hades.copies.last().id.toString()),
+            Merge(3, hades.game.id, "Hades Deluxe Edition", "", "", hades.copies[1].id.toString(), "Solo cambia la edición o la versión"),
             Merge(2, hades.game.id, "Ya separado", "", "", "9999"),
         )
         show { GameScreen(hades, info, emptyList(), merges, actions) {} }
@@ -478,7 +498,7 @@ class ScreensTest {
             Account(Store.EPIC, "Daniel", System.currentTimeMillis() - 600_000),
         )
         show {
-            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), InfoProgress(258, 345, InfoWork.Queued), mapOf("Wikipedia" to "error 403"), false, {}, {}, {}, {}, {}, {})
+            AccountsScreen(accounts, mapOf(Store.STEAM to 214, Store.EPIC to 131), InfoProgress(258, 345, InfoWork.Queued), mapOf("Wikipedia" to "error 403"), false, {}, {}, {}, {}, {}, {}, {})
         }
         compose.onNodeWithText("Renovar").assertExists()
         capture("cuentas")

@@ -49,6 +49,32 @@ object TitleNormalizer {
             .filter { it.isNotBlank() }.distinct()
     }
 
+    private val editions = Regex(
+        " (?:the )?(?:" +
+            "(?:(?:game of the year|goty|digital deluxe|super deluxe|(?:\\d+(?:th|st|nd|rd) )?anniversary|\\w+) edition)|" +
+            "edicion (?:juego del ano|\\w+)|(?:\\d+(?:th|st|nd|rd) )anniversary|directors cut|enhanced|" +
+            "(?:in |for |para )?(?:vr|psvr2?|oculus(?: rift| quest)?|meta quest|htc vive)(?: (?:edition|version|mode))?" +
+            ")$",
+    )
+    private val reissues = Regex(
+        " (?:remastered|remaster|remasterizado|remake|redux|hd|classic|original|collection|coleccion|(?:cross gen )?bundle)$",
+    )
+
+    /** El título sin ediciones, plataformas ni «VR»: para reconocer el mismo juego vendido de varias formas. */
+    fun core(title: String): String = strip(normalize(title), listOf(edition, editions, platforms))
+
+    /** Además, sin lo que suele indicar otra versión del juego, como «Remastered». Solo sirve para sugerir. */
+    fun looseCore(title: String): String = strip(normalize(title), listOf(edition, editions, platforms, reissues))
+
+    private fun strip(title: String, endings: List<Regex>): String {
+        var current = title
+        while (true) {
+            val next = endings.fold(current) { text, ending -> text.replace(ending, "") }.trim()
+            if (next.isEmpty() || next == current) return current.removePrefix("the ").ifEmpty { current }
+            current = next
+        }
+    }
+
     /** Minúsculas, sin acentos ni puntuación: para el buscador. */
     fun searchable(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD)

@@ -108,6 +108,7 @@ class AppContainer(private val context: Context) {
             repository.retryAfterWikipediaFix()
             done.edit { putBoolean(WIKIPEDIA_FIX, true) }
         }
+        repository.mergeSameGames()
         scheduler.fetchInfo()
     }
 

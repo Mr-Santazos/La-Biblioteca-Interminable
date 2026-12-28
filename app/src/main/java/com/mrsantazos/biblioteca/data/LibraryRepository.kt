@@ -5,7 +5,11 @@ import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.FoundInfo
 import com.mrsantazos.biblioteca.stores.StoreLibrary
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -157,7 +161,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
     }
 
     /** Une [from] dentro de [into] sin perder valoraciones ni notas. */
-    suspend fun merge(from: Long, into: Long) = db.withTransaction {
+    suspend fun merge(from: Long, into: Long, reason: String = "") = db.withTransaction {
         if (from == into) return@withTransaction
         val a = dao.game(from)?.game ?: return@withTransaction
         val b = dao.game(into)?.game ?: return@withTransaction
@@ -168,12 +172,41 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
                 from = Json.encodeToString(a),
                 into = Json.encodeToString(b),
                 copyIds = dao.game(from)!!.copies.joinToString(",") { it.id.toString() },
+                reason = reason,
             ),
         )
         dao.update(merged(a, b))
         dao.moveCopies(from, into)
+        dao.moveInfo(from, into) // Solo si el otro no tenía ficha.
         dao.deleteGame(from)
     }
+
+    private val same: Flow<List<SameGame>> = combine(games, dao.observeKeptApart(), SameGameFinder::find)
+
+    /** Parejas que podrían ser el mismo juego, para que decida el usuario. */
+    val suggestions: Flow<List<SameGame>> = same.map { all -> all.filterNot { it.sure } }.flowOn(Dispatchers.Default)
+
+    val automaticMerges = dao.observeAutomaticMerges()
+
+    /** Une los juegos que son el mismo sin duda. Se puede deshacer uno a uno. */
+    suspend fun mergeSameGames() {
+        while (true) {
+            val used = hashSetOf<Long>()
+            // Cada unión cambia el juego resultante, así que en cada vuelta se toca una sola vez.
+            val pairs = same.flowOn(Dispatchers.Default).first()
+                .filter { it.sure && it.from.game.id !in used && it.into.game.id !in used && used.add(it.from.game.id) && used.add(it.into.game.id) }
+            if (pairs.isEmpty()) return
+            db.withTransaction { pairs.forEach { merge(it.from.game.id, it.into.game.id, it.reason) } }
+        }
+    }
+
+    /** El usuario dice que son juegos distintos: no se vuelven a unir ni a sugerir. */
+    suspend fun keepApart(a: Long, b: Long) = db.withTransaction {
+        keepApart(SameGameFinder.titles(dao.game(a) ?: return@withTransaction), SameGameFinder.titles(dao.game(b) ?: return@withTransaction))
+    }
+
+    private suspend fun keepApart(a: Set<String>, b: Set<String>) =
+        dao.saveKeptApart(a.flatMap { x -> b.map { y -> KeptApart.of(x, y) } }.distinct())
 
     private fun merged(from: Game, into: Game) = into.copy(
         coverUrl = coverOwner(from, into).coverUrl,
@@ -229,6 +262,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
             ),
         )
         dao.deleteMerge(mergeId)
+        keepApart(from.id, merge.intoId)
     }
 
     /** Saca una copia a su propio juego. */
@@ -243,6 +277,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
             ),
         )
         dao.update(copy.copy(gameId = newId))
+        keepApart(newId, copy.gameId)
     }
 
     /** Borra una copia añadida a mano; si era la última, borra también el juego. */

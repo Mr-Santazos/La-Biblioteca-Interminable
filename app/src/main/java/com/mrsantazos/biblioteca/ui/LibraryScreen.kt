@@ -85,6 +85,8 @@ fun LibraryScreen(
     onContinueDownload: () -> Unit = {},
     onQueue: (id: Long, queued: Boolean) -> Unit = { _, _ -> },
     onFavorite: (id: Long, favorite: Boolean) -> Unit = { _, _ -> },
+    suggestions: Int = 0,
+    onReview: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     Scaffold(
@@ -103,6 +105,16 @@ fun LibraryScreen(
             Header(state, filter, onFilter, onAccounts)
             UpdateBanner(update, onUpdate)
             download?.let { InfoBanner(it, onContinueDownload, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            if (suggestions > 0) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (suggestions == 1) "Hay una pareja de juegos que puede ser el mismo" else "Hay $suggestions parejas de juegos que pueden ser el mismo",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onReview) { Text("Revisar") }
+                }
+            }
             if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
             when {
                 state.loading -> Unit
