@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.6
+
+Oculta un juego manteniendo pulsada su carátula y corrige el bucle de PlayStation.
+
+- El buscador encuentra también los juegos ocultos.
+
 ## 0.2.5
 
 Corrige el enlace con EA, que no terminaba después de entrar.

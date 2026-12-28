@@ -55,6 +55,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                 onUpdate = container.updater::install,
                 onFilter = library::setFilter,
                 onOpenGame = { nav.navigate(GameRoute(it)) },
+                onHide = library::setHidden,
                 onAdd = { nav.navigate(AddRoute) },
                 onAccounts = { nav.navigate(AccountsRoute) },
             )

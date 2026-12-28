@@ -174,6 +174,9 @@ class MoreStoresTest {
         )
         server.on("/gamelist/v2/users/me/titles", """{"titles":[{"titleId":"CUSA1","playDuration":"PT2H30M5S"}],"nextOffset":null}""")
         val client = PlayStationClient(http, server.url, "${server.url}/signin", "${server.url}/op", server.url)
+        val login = client.webLogin()
+        assertFalse(login.isDone(login.url, NoCookies))
+        assertTrue(login.isDone("https://www.playstation.com/es-es/", NoCookies))
         val session = client.login("")
         val game = client.library(session, emptySet()).games.single()
         assertEquals("Bloodborne", game.title)
@@ -183,6 +186,19 @@ class MoreStoresTest {
         // Sony puede rechazar los datos de la aplicación para móvil: se pierde el tiempo, no los juegos.
         server.on("/token") { MockResponse(code = 401) }
         assertEquals(listOf("Bloodborne"), titles(client, session))
+        assertTrue(server.requests.none { it.url.encodedPath == "/signin" })
+
+        // Si la sesión de la web ha caducado, se renueva con la cookie principal.
+        var renewed = false
+        server.on("/signin") { MockResponse(code = 404).also { renewed = true } }
+        server.on("/op") {
+            MockResponse(
+                body = if (renewed) """{"data":{"purchasedTitlesRetrieve":{"games":[]}}}"""
+                else """{"data":{"purchasedTitlesRetrieve":null}}""",
+            )
+        }
+        assertEquals(emptyList<String>(), titles(client, session))
+        assertTrue(renewed)
 
         server.on("/op", """{"errors":[{"message":"Access denied"}],"data":{"purchasedTitlesRetrieve":null}}""")
         assertThrows(LoginRequiredException::class.java) { runBlocking { client.login("") } }

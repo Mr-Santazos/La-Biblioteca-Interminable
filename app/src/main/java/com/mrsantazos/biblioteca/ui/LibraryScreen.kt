@@ -2,7 +2,7 @@ package com.mrsantazos.biblioteca.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +74,7 @@ fun LibraryScreen(
     onUpdate: () -> Unit,
     onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
     onOpenGame: (Long) -> Unit,
+    onHide: (id: Long, hidden: Boolean) -> Unit,
     onAdd: () -> Unit,
     onAccounts: () -> Unit,
 ) {
@@ -108,7 +110,7 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    items(state.games, key = { it.game.id }) { GameCard(it) { onOpenGame(it.game.id) } }
+                    items(state.games, key = { it.game.id }) { GameCard(it, { hidden -> onHide(it.game.id, hidden) }) { onOpenGame(it.game.id) } }
                 }
             }
         }
@@ -265,17 +267,31 @@ private fun SortChip(selected: SortBy, onSelect: (SortBy) -> Unit) {
 }
 
 @Composable
-private fun GameCard(item: GameWithCopies, onClick: () -> Unit) {
+private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val game = item.game
     val shape = RoundedCornerShape(6.dp)
-    Column(Modifier.clickable(onClickLabel = "Abrir ficha", onClick = onClick)) {
+    Column(
+        Modifier.combinedClickable(
+            onClickLabel = "Abrir ficha",
+            onLongClickLabel = "Más opciones",
+            onLongClick = { menu = true },
+            onClick = onClick,
+        ),
+    ) {
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (game.hidden) "Volver a mostrar" else "Ocultar") },
+                onClick = { menu = false; onHide(!game.hidden) },
+            )
+        }
         Surface(
             shape = shape,
             border = if (item.isDuplicated) BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary) else null,
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
         ) {
             Box {
-                Cover(game, Modifier.fillMaxSize())
+                Cover(game, Modifier.fillMaxSize().alpha(if (game.hidden) 0.35f else 1f))
                 if (item.isDuplicated) {
                     Text(
                         "×${item.libraries.size}",
@@ -310,6 +326,13 @@ private fun GameCard(item: GameWithCopies, onClick: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (game.hidden) {
+            Text(
+                "Oculto",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (game.rating > 0) {
             Stars(game.rating, 14.dp, Modifier.padding(top = 2.dp))
         } else if (!game.completed) {

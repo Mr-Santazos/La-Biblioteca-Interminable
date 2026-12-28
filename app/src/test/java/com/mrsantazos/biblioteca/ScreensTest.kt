@@ -5,9 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.mrsantazos.biblioteca.data.Account
 import com.mrsantazos.biblioteca.data.Copy
@@ -115,7 +118,7 @@ class ScreensTest {
 
     private fun showLibrary(dark: Boolean, update: UpdateState = UpdateState.None, onUpdate: () -> Unit = {}) {
         var filter by mutableStateOf(LibraryFilter())
-        show(dark) { LibraryScreen(state(filter), filter, false, update, onUpdate, { filter = it(filter) }, {}, {}, {}) }
+        show(dark) { LibraryScreen(state(filter), filter, false, update, onUpdate, { filter = it(filter) }, {}, { _, _ -> }, {}, {}) }
     }
 
     @Test fun `la biblioteca busca y filtra repetidos`() {
@@ -141,6 +144,37 @@ class ScreensTest {
         compose.onNode(hasText("The Witcher 3: Wild Hunt") and hasText("Sin completar")).assertExists()
     }
 
+    @Test fun `ocultar un juego y encontrarlo al buscarlo`() {
+        var all by mutableStateOf(games)
+        var filter by mutableStateOf(LibraryFilter())
+        show {
+            val state = LibraryState(
+                loading = false,
+                games = filter.apply(all),
+                total = all.count { !it.game.hidden },
+                hidden = all.count { it.game.hidden },
+            )
+            LibraryScreen(
+                state, filter, false, UpdateState.None, {}, { filter = it(filter) }, {},
+                { id, hidden -> all = all.map { if (it.game.id == id) it.copy(game = it.game.copy(hidden = hidden)) else it } },
+                {}, {},
+            )
+        }
+        compose.onNode(hasText("Control") and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("Ocultar").performClick()
+        compose.onAllNodesWithText("Control").assertCountEquals(0)
+
+        compose.onNodeWithText("Buscar en tus bibliotecas").performTextInput("contr")
+        compose.onNode(hasText("Control") and hasText("Oculto")).assertExists()
+        capture("oculto")
+        compose.onNodeWithContentDescription("Borrar búsqueda").performClick()
+        compose.onNodeWithText("Ocultos (1)").performScrollTo().performClick()
+        compose.onNode(hasText("Control") and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("Volver a mostrar").performClick()
+        compose.onNodeWithText("Ocultos (0)").performClick()
+        compose.onNode(hasText("Control") and hasClickAction()).assertExists()
+    }
+
     @Test fun `la biblioteca en modo claro`() {
         showLibrary(dark = false)
         capture("biblioteca-claro")
@@ -150,7 +184,7 @@ class ScreensTest {
         var pressed = false
         var update by mutableStateOf<UpdateState>(UpdateState.None)
         var filter by mutableStateOf(LibraryFilter())
-        show { LibraryScreen(state(filter), filter, false, update, { pressed = true }, { filter = it(filter) }, {}, {}, {}) }
+        show { LibraryScreen(state(filter), filter, false, update, { pressed = true }, { filter = it(filter) }, {}, { _, _ -> }, {}, {}) }
         compose.onAllNodesWithText("Actualizar").assertCountEquals(0)
         val release = Update("0.3.0", "Más tiendas y mejoras.", "", "")
         update = UpdateState.Available(release)
@@ -163,7 +197,7 @@ class ScreensTest {
     }
 
     @Test fun `biblioteca vacia`() {
-        show { LibraryScreen(LibraryState(loading = false), LibraryFilter(), false, UpdateState.None, {}, {}, {}, {}, {}) }
+        show { LibraryScreen(LibraryState(loading = false), LibraryFilter(), false, UpdateState.None, {}, {}, {}, { _, _ -> }, {}, {}) }
         compose.onNodeWithText("Enlazar una tienda").assertExists()
         capture("vacia")
     }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class Progress(val label: String) {
     UNPLAYED("Sin jugar"),
@@ -45,7 +46,8 @@ data class LibraryFilter(
         return games.filter { item ->
             val game = item.game
             val title = if (words.isEmpty()) "" else TitleNormalizer.searchable(game.title)
-            game.hidden == hidden &&
+            // Buscar un juego por su nombre lo encuentra aunque esté oculto.
+            (game.hidden == hidden || (game.hidden && words.isNotEmpty())) &&
                 (!onlyDuplicated || item.isDuplicated) &&
                 (store == null || item.copies.any { it.store == store }) &&
                 words.all { it in title } &&
@@ -76,7 +78,7 @@ data class LibraryState(
     val stores: List<Store> = emptyList(),
 )
 
-class LibraryViewModel(repository: LibraryRepository) : ViewModel() {
+class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() {
     private val _filter = MutableStateFlow(LibraryFilter())
     val filter = _filter.asStateFlow()
 
@@ -92,6 +94,10 @@ class LibraryViewModel(repository: LibraryRepository) : ViewModel() {
             stores = visible.flatMap { item -> item.copies.map { it.store } }.distinct().sorted(),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
+
+    fun setHidden(id: Long, hidden: Boolean) {
+        viewModelScope.launch { repository.setHidden(id, hidden) }
+    }
 
     fun setFilter(change: (LibraryFilter) -> LibraryFilter) = _filter.update(change)
 }

@@ -26,25 +26,32 @@ class PlayStationClient(
     override val store = Store.PLAYSTATION
     override val cookieUrls = listOf("https://ca.account.sony.com", "https://my.account.sony.com", "https://web.np.playstation.com")
 
-    override fun webLogin() = WebLogin(LOGIN_URL) { url, cookies ->
-        url.startsWith("https://www.playstation.com/") ||
-            cookies.get("https://ca.account.sony.com/api/v1/ssocookie")?.contains("npsso=") == true
+    // Hay que llegar al final: la cookie de Sony aparece antes que la de la web de PlayStation, que es la que vale.
+    override fun webLogin() = WebLogin(LOGIN_URL) { url, _ ->
+        url.startsWith("https://www.playstation.com/") || url.startsWith("https://io.playstation.com/")
     }
 
     override suspend fun login(code: String): Credentials {
-        val session = refresh(Credentials(UNKNOWN_ACCOUNT))
         purchased() // Falla aquí si la sesión no vale.
-        return session
+        return Credentials(UNKNOWN_ACCOUNT)
     }
 
+    override suspend fun refresh(credentials: Credentials) = credentials
+
     /** Con la cookie principal, que dura semanas, esta visita renueva la de la web, que dura mucho menos. */
-    override suspend fun refresh(credentials: Credentials): Credentials {
+    private suspend fun renewSession() {
         try {
             http.fetchText(Request.Builder().url(signInUrl).build())
         } catch (e: HttpStatusException) {
             // La página de destino da igual: las cookies llegan antes. Si falta la sesión, se verá al pedir la lista.
         }
-        return credentials
+    }
+
+    private suspend fun purchased(): List<JsonElement> = try {
+        purchasedNow()
+    } catch (e: LoginRequiredException) {
+        renewSession()
+        purchasedNow()
     }
 
     private suspend fun mobileToken(): String {
@@ -82,7 +89,7 @@ class PlayStationClient(
         return StoreLibrary(games, games.mapTo(HashSet()) { it.externalId })
     }
 
-    private suspend fun purchased(): List<JsonElement> {
+    private suspend fun purchasedNow(): List<JsonElement> {
         val all = mutableListOf<JsonElement>()
         do {
             val url = webUrl.toHttpUrl().newBuilder()
@@ -98,7 +105,8 @@ class PlayStationClient(
                 Request.Builder().url(url).header("x-apollo-operation-name", "pn_psn"),
             )
             // Sin sesión contesta con normalidad, pero sin la lista.
-            val page = body["data"]["purchasedTitlesRetrieve"]["games"] ?: throw expired()
+            val page = body["data"]["purchasedTitlesRetrieve"]["games"]
+                ?: throw expired(body["errors"].items.firstOrNull()["message"].text)
             all += page.items
         } while (page.items.size == PAGE)
         return all
@@ -127,11 +135,13 @@ class PlayStationClient(
     private suspend fun send(request: Request.Builder): JsonElement = try {
         http.fetchJson(request.build())
     } catch (e: HttpStatusException) {
-        if (e.code in 400..403) throw expired()
+        if (e.code in 400..403) throw expired(e.code.toString())
         throw e
     }
 
-    private fun expired() = LoginRequiredException("PlayStation pide volver a iniciar sesión")
+    private fun expired(detail: String = "") = LoginRequiredException(
+        "PlayStation pide volver a iniciar sesión" + if (detail.isEmpty()) "" else " ($detail)",
+    )
 
     private companion object {
         const val LOGIN_URL = "https://web.np.playstation.com/api/session/v1/signin?redirect_uri=" +
