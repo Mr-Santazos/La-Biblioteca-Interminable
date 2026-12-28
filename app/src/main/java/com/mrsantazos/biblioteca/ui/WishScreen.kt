@@ -1,7 +1,6 @@
 package com.mrsantazos.biblioteca.ui
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,26 +30,45 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import com.mrsantazos.biblioteca.data.Game
+import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.SameGameFinder
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.WishStatus
 
-/** Un juego deseado, con lo que cuesta en cada tienda en la que está apuntado, de más barato a más caro. */
-data class WishedGame(val title: String, val offers: List<Wish>, val owned: Boolean) {
+/**
+ * Un juego deseado, con lo que cuesta en cada tienda en la que está apuntado, de más barato a más caro.
+ *
+ * @property owned el juego de la biblioteca, si ya se tiene.
+ */
+data class WishedGame(val title: String, val offers: List<Wish>, val owned: GameWithCopies?) {
     val best get() = offers.first()
+    val steamAppId get() = offers.find { it.source == WishSource.STEAM }?.externalId?.toLongOrNull()
+
+    /** Para enseñar su carátula como las de la biblioteca. */
+    val asGame
+        get() = owned?.game ?: Game(
+            title = title,
+            normalizedTitle = "",
+            coverUrl = offers.sortedBy { it.source }.firstNotNullOfOrNull { it.coverUrl },
+            steamAppId = steamAppId,
+        )
 
     companion object {
-        /** @param ownedTitles títulos normalizados de la biblioteca. */
-        fun group(wishes: List<Wish>, ownedTitles: Set<String>): List<WishedGame> =
-            wishes.groupBy { TitleNormalizer.normalize(it.title) }.map { (key, offers) ->
-                WishedGame(offers.minBy { it.source }.title, offers.sortedBy(::cost), key in ownedTitles)
+        fun group(wishes: List<Wish>, library: List<GameWithCopies>): List<WishedGame> {
+            val owned = library.filter { it.copies.isNotEmpty() }
+            val byAppId = owned.filter { it.game.steamAppId != null }.associateBy { it.game.steamAppId }
+            val byTitle = owned.flatMap { item -> SameGameFinder.titles(item).map { it to item } }.toMap()
+            return wishes.groupBy { TitleNormalizer.normalize(it.title) }.map { (key, offers) ->
+                val game = WishedGame(offers.minBy { it.source }.title, offers.sortedBy(::cost), null)
+                game.copy(owned = byTitle[key] ?: game.steamAppId?.let { byAppId[it] })
             }
+        }
 
         internal fun cost(wish: Wish) = if (wish.free) 0 else wish.price ?: Int.MAX_VALUE
     }
@@ -69,7 +87,7 @@ fun WishScreen(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onImport: () -> Unit,
-    onOpen: (url: String) -> Unit,
+    onOpen: (WishedGame) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     var order by rememberSaveable { mutableStateOf(WishOrder.PRICE) }
@@ -114,7 +132,7 @@ fun WishScreen(
                         }
                     }
                 }
-                items(sorted, key = { game -> "${game.best.source}:${game.best.externalId}" }) { WishRow(it, onOpen) }
+                items(sorted, key = { game -> "${game.best.source}:${game.best.externalId}" }) { WishRow(it) { onOpen(it) } }
             }
         }
     }
@@ -133,33 +151,27 @@ private fun SourceLine(source: WishSource, status: WishStatus?) {
 }
 
 @Composable
-private fun WishRow(game: WishedGame, onOpen: (String) -> Unit) {
-    Row {
-        AsyncImage(
-            model = game.offers.sortedBy { it.source }.firstNotNullOfOrNull { it.coverUrl },
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        )
+private fun WishRow(game: WishedGame, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Ver información", onClick = onClick)) {
+        Cover(game.asGame, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(game.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (game.owned) {
+            game.owned?.let {
                 Text(
-                    "Ya lo tienes en tu biblioteca",
+                    "Ya lo tienes en ${it.libraries.joinToString(", ")}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
-            game.offers.forEach { offer -> OfferRow(offer) { onOpen(offer.url) } }
+            game.offers.forEach { OfferRow(it, Modifier.padding(vertical = 4.dp)) }
         }
     }
 }
 
 @Composable
-private fun OfferRow(offer: Wish, onClick: () -> Unit) {
+internal fun OfferRow(offer: Wish, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

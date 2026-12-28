@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -361,22 +362,11 @@ private fun GameCard(
         }
         Surface(
             shape = shape,
-            border = if (item.isDuplicated) BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary) else null,
+            border = if (game.queuePosition != null) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
         ) {
             Box {
                 Cover(game, Modifier.fillMaxSize().alpha(if (game.hidden) 0.35f else 1f))
-                if (item.isDuplicated) {
-                    Text(
-                        "×${item.libraries.size}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onTertiary,
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(bottomEnd = 8.dp))
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                            .semantics { contentDescription = "En ${item.libraries.size} bibliotecas" },
-                    )
-                }
                 game.metacritic?.let { MetacriticBadge(it, Modifier.align(Alignment.BottomEnd).padding(6.dp)) }
                 if (game.favorite) {
                     CoverBadge(Icons.Filled.Favorite, "Favorito", FavoriteColor, Modifier.align(Alignment.BottomStart).padding(6.dp))
@@ -394,7 +384,9 @@ private fun GameCard(
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 6.dp).semantics {
+                if (game.queuePosition != null) stateDescription = "En próximos juegos"
+            },
         )
         Text(
             item.libraries.joinToString(", ").ifEmpty { "Sin copias" },

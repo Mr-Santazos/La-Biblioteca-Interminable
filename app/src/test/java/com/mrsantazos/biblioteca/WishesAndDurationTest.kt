@@ -8,14 +8,13 @@ import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.DurationClient
+import com.mrsantazos.biblioteca.info.GameLookup
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.stores.Credentials
 import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import com.mrsantazos.biblioteca.stores.SteamClient
 import com.mrsantazos.biblioteca.stores.StoreException
 import com.mrsantazos.biblioteca.sync.WishlistSync
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -29,6 +28,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 class WishesAndDurationTest {
@@ -128,6 +130,16 @@ class WishesAndDurationTest {
         answer = { ok("<html>Otra cosa</html>") }
         assertThrows(StoreException::class.java) { runBlocking { client.refresh(client.parse(read)) } }
         Unit
+    }
+
+    @Test fun `la informacion de un deseo se recuerda, salvo si falla`() = runBlocking {
+        var asked = 0
+        val lookup = GameLookup({ _, _ -> asked++; null }, { asked++; if (asked < 3) throw IOException() else Duration(60, null, null) })
+        repeat(2) { assertNull(lookup.info("Hades", 1)) }
+        assertEquals(1, asked)
+        assertNull(lookup.duration("Hades"))
+        repeat(2) { assertEquals(60, lookup.duration("Hades")?.main) }
+        assertEquals(3, asked)
     }
 
     @Test fun `si una lista falla se conserva lo que habia`() = runBlocking {

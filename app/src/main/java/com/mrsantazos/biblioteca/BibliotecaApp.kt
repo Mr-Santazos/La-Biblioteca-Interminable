@@ -17,6 +17,7 @@ import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.CoverFiles
 import com.mrsantazos.biblioteca.info.DurationClient
 import com.mrsantazos.biblioteca.info.GameInfoClient
+import com.mrsantazos.biblioteca.info.GameLookup
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.info.userAgentFor
 import com.mrsantazos.biblioteca.stores.AmazonClient
@@ -95,6 +96,7 @@ class AppContainer(private val context: Context) {
         )
     }
     val durations = DurationClient(http, sourceHealth)
+    val lookup = GameLookup(gameInfo::find, durations::find)
     val instantGaming by lazy { InstantGamingClient(browserHttp) }
     val wishlist by lazy {
         WishlistSync(repository, { storeSync.session(Store.STEAM) }, { steam.wishlist(it) }, { instantGaming.refresh(it) })

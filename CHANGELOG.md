@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.4.1
+
+La lista de deseos abre la ficha de cada juego.
+
+- Al pulsar un juego de «Deseos» se ve su información, con los precios y el enlace a cada tienda.
+- Si ya tienes un juego deseado, se dice en qué plataformas.
+- En la biblioteca, el reborde marca los juegos de «Próximos». Los repetidos se distinguen por el amarillo de sus plataformas.
+
 ## 0.4.0
 
 Los juegos repetidos con títulos distintos se unen solos.

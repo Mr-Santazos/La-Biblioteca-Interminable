@@ -188,7 +188,7 @@ fun GameScreen(
                 StarPicker(game.rating, actions::setRating)
             }
 
-            DurationSection(game)
+            DurationSection(game.durationMain, game.durationExtra, game.durationFull)
 
             Column {
                 Text("En tus bibliotecas", style = MaterialTheme.typography.titleMedium)
@@ -234,8 +234,8 @@ fun GameScreen(
 }
 
 @Composable
-private fun DurationSection(game: Game) {
-    val times = listOf("Historia" to game.durationMain, "Con extras" to game.durationExtra, "Al 100 %" to game.durationFull)
+internal fun DurationSection(main: Int?, extra: Int?, full: Int?) {
+    val times = listOf("Historia" to main, "Con extras" to extra, "Al 100 %" to full)
         .mapNotNull { (label, minutes) -> minutes?.let { label to it } }
     if (times.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -443,7 +443,7 @@ private fun MetacriticRow(game: Game, onEdit: () -> Unit) {
 }
 
 @Composable
-private fun InfoSection(info: GameInfo) {
+internal fun InfoSection(info: GameInfo) {
     val browser = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Sobre el juego", style = MaterialTheme.typography.titleMedium)

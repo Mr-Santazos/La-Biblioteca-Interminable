@@ -39,6 +39,7 @@ import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.WishStatus
 import com.mrsantazos.biblioteca.info.CoverOption
+import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.InfoWork
 import com.mrsantazos.biblioteca.ui.AccountsScreen
@@ -58,6 +59,8 @@ import com.mrsantazos.biblioteca.ui.QueueScreen
 import com.mrsantazos.biblioteca.ui.SameGamesScreen
 import com.mrsantazos.biblioteca.ui.SortBy
 import com.mrsantazos.biblioteca.ui.UseImageDialog
+import com.mrsantazos.biblioteca.ui.WishDetails
+import com.mrsantazos.biblioteca.ui.WishGameScreen
 import com.mrsantazos.biblioteca.ui.WishScreen
 import com.mrsantazos.biblioteca.ui.WishedGame
 import com.mrsantazos.biblioteca.ui.formatDuration
@@ -96,6 +99,7 @@ class ScreensTest {
             Game(
                 id, title, TitleNormalizer.normalize(title), metacritic = metacritic, rating = rating,
                 played = played, completed = completed, metacriticCheckedAt = 1,
+                queuePosition = if (title == "Control" || title == "Okami") 1 else null,
                 durationMain = hours?.times(60), durationExtra = hours?.times(90), durationFull = hours?.times(240),
             ),
             copies.mapIndexed { index, (store, platform) ->
@@ -167,7 +171,7 @@ class ScreensTest {
         capture("biblioteca")
         compose.onNodeWithText("Repetidos (3)").performClick()
         compose.onAllNodesWithText("Okami").assertCountEquals(0)
-        compose.onNodeWithContentDescription("En 3 bibliotecas").assertExists()
+        compose.onNode(hasText("Steam, Epic, Físico · Switch")).assertExists()
         capture("repetidos")
         compose.onNodeWithText("Buscar en tus bibliotecas").performTextInput("witcher")
         compose.onNodeWithText("The Witcher 3: Wild Hunt").assertExists()
@@ -268,21 +272,41 @@ class ScreensTest {
                 wish(WishSource.STEAM, "3", "Hades", 612, 2450),
                 wish(WishSource.STEAM, "4", "Juego sin fecha", null),
             ),
-            setOf("hades"),
+            games,
         )
         var opened = ""
         show {
             WishScreen(
                 wished,
                 listOf(WishStatus(WishSource.STEAM, now), WishStatus(WishSource.INSTANT_GAMING, now, "Sin conexión con www.instant-gaming.com")),
-                false, {}, {}, { opened = it },
+                false, {}, {}, { opened = it.title },
             ) { HomeBar(HomeTab.WISHES) {} }
         }
-        compose.onAllNodesWithText("Ya lo tienes en tu biblioteca").assertCountEquals(1)
+        compose.onNode(hasText("Ya lo tienes en Steam, Epic, Físico · Switch")).assertExists()
         compose.onNodeWithText("−46 %").assertExists()
         compose.onNodeWithText("32,49 €").performClick()
-        assertEquals("https://INSTANT_GAMING/9", opened)
+        assertEquals("ELDEN RING", opened)
         capture("deseos")
+    }
+
+    @Test fun `la ficha de un juego deseado`() {
+        val wishes = listOf(
+            Wish(WishSource.STEAM, "3", "Hades", "https://steam", price = 612, fullPrice = 2450),
+            Wish(WishSource.INSTANT_GAMING, "4", "Hades", "https://ig", price = 899),
+        )
+        val hades = WishedGame.group(wishes, games).single()
+        var details by mutableStateOf(WishDetails(loading = true))
+        val done = mutableListOf<String>()
+        show { WishGameScreen(hades, details, { done += "otra vez" }, { done += it }, { done += "ficha $it" }, {}) }
+        compose.onNodeWithText("Buscando información…").assertExists()
+        details = WishDetails(error = "Sin conexión")
+        compose.onNodeWithText("Reintentar").performScrollTo().performClick()
+        details = WishDetails(info, 93, duration = Duration(1380, 2100, 5520))
+        compose.onNodeWithText("Sobre el juego").assertExists()
+        compose.onNodeWithText("8,99 €").performScrollTo().performClick()
+        compose.onNodeWithText("Ya lo tienes").performScrollTo().performClick()
+        assertEquals(listOf("otra vez", "https://ig", "ficha ${hades.owned!!.game.id}"), done)
+        capture("ficha-deseo")
     }
 
     @Test fun `antes de importar se ve lo que se ha leido`() {
