@@ -1,9 +1,12 @@
+<!-- La caja y el cartucho son los de Logo.kt. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#F2E8D5" android:pathData="M33,36h9v34h-9z" />
-    <path android:fillColor="#E3A93C" android:pathData="M44,31h9v39h-9z" />
-    <path android:fillColor="#E3A93C" android:pathData="M55,31h9v39h-9z" />
-    <path android:fillColor="#F2E8D5" android:pathData="M66.5,38.5l8.5,-2.3l8.6,31.6l-8.5,2.3z" />
-    <path android:fillColor="#F2E8D5" android:pathData="M28,72h54v4h-54z" />
+    <group android:translateX="26" android:translateY="28" android:scaleX="1.1" android:scaleY="1.1">
+        <path android:fillColor="#E3A93C" android:fillType="evenOdd"
+            android:pathData="M0,2.5q0,-1.5 1.5,-1.5h25q1.5,0 1.5,1.5v41.5h-28zM0,7h28v1.6h-28zM8.5,20h11c3.2,0 4.6,2.2 5.2,5l1.3,6.2c0.6,3.4 -3.2,4.6 -5,2.2l-2.4,-3.2h-9.2l-2.4,3.2c-1.8,2.4 -5.6,1.2 -5,-2.2l1.3,-6.2c0.6,-2.8 2,-5 5.2,-5zM7.8,22h1.8v1.8h1.8v1.8h-1.8v1.8h-1.8v-1.8h-1.8v-1.8h1.8zM16.85,23.3a1.15,1.15 0 1,0 2.3,0a1.15,1.15 0 1,0 -2.3,0zM19.45,26a1.15,1.15 0 1,0 2.3,0a1.15,1.15 0 1,0 -2.3,0z" />
+        <path android:fillColor="#F2E8D5" android:fillType="evenOdd"
+            android:pathData="M31,19.5q0,-1.5 1.5,-1.5h15l3.5,3.5v22.5h-20zM34,23.5h14v12h-14zM38.6,38.2h4.8l-2.4,3z" />
+        <path android:fillColor="#F2E8D5" android:pathData="M-3,45h57v3.5h-57z" />
+    </group>
 </vector>

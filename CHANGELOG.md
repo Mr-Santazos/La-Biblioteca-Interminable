@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.7.1
+
+Logo e icono nuevos, con videojuegos físicos en lugar de libros.
+
 ## 0.7.0
 
 Nuevo aspecto, con logo, y aviso de lo que no se ha encontrado al terminar la descarga.

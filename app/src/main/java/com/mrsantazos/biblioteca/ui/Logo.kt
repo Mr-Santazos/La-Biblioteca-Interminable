@@ -13,12 +13,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -31,7 +32,7 @@ import androidx.compose.ui.unit.dp
 /**
  * El nombre de la aplicación, de pie sobre una balda que se sale de la pantalla: por eso es interminable.
  *
- * Los libros son los del icono. No crece con el tamaño de letra del móvil, porque es un dibujo.
+ * La caja y el cartucho son los del icono. No crece con el tamaño de letra del móvil, porque es un dibujo.
  */
 @Composable
 fun Logo(modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
@@ -46,19 +47,13 @@ fun Logo(modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
                 },
                 verticalAlignment = Alignment.Bottom,
             ) {
-                Canvas(Modifier.size(44.dp, 44.dp)) {
-                    val unit = size.height / 44
-                    fun book(x: Float, height: Float, amber: Boolean) = drawRoundRect(
-                        color = if (amber) accent else ink,
-                        topLeft = Offset(x * unit, size.height - height * unit),
-                        size = Size(8.5f * unit, height * unit),
-                        cornerRadius = CornerRadius(1.5f * unit),
-                    )
-                    book(0f, 35f, amber = false)
-                    book(10f, 41f, amber = true)
-                    book(20f, 41f, amber = true)
-                    // El último se apoya en los demás.
-                    rotate(-14f, pivot = Offset(39.5f * unit, size.height)) { book(31f, 34f, amber = false) }
+                val case = remember { drawing(CASE) }
+                val cartridge = remember { drawing(CARTRIDGE) }
+                Canvas(Modifier.size(51.dp, 44.dp)) {
+                    scale(size.height / 44, pivot = Offset.Zero) {
+                        drawPath(case, accent)
+                        drawPath(cartridge, ink)
+                    }
                 }
                 Column(Modifier.padding(start = 12.dp)) {
                     LogoText("La Biblioteca", 17.dp)
@@ -74,6 +69,21 @@ fun Logo(modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
         )
     }
 }
+
+// En una cuadrícula de 51 por 44. Los mismos trazos están en ic_launcher_foreground.xml.
+/** Caja de un juego con un mando en la portada. */
+private const val CASE = "M0,2.5q0,-1.5 1.5,-1.5h25q1.5,0 1.5,1.5v41.5h-28z" +
+    "M0,7h28v1.6h-28z" +
+    "M8.5,20h11c3.2,0 4.6,2.2 5.2,5l1.3,6.2c0.6,3.4 -3.2,4.6 -5,2.2l-2.4,-3.2h-9.2l-2.4,3.2c-1.8,2.4 -5.6,1.2 -5,-2.2l1.3,-6.2c0.6,-2.8 2,-5 5.2,-5z" +
+    "M7.8,22h1.8v1.8h1.8v1.8h-1.8v1.8h-1.8v-1.8h-1.8v-1.8h1.8z" +
+    "M16.85,23.3a1.15,1.15 0 1,0 2.3,0a1.15,1.15 0 1,0 -2.3,0z" +
+    "M19.45,26a1.15,1.15 0 1,0 2.3,0a1.15,1.15 0 1,0 -2.3,0z"
+
+private const val CARTRIDGE = "M31,19.5q0,-1.5 1.5,-1.5h15l3.5,3.5v22.5h-20z" +
+    "M34,23.5h14v12h-14z" +
+    "M38.6,38.2h4.8l-2.4,3z"
+
+private fun drawing(data: String) = PathParser().parsePathString(data).toPath().apply { fillType = PathFillType.EvenOdd }
 
 /** Sin el hueco de debajo de las letras, para que se apoyen en la balda. */
 @Composable
