@@ -129,6 +129,10 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         return found.id
     }
 
+    /** Cambia varios juegos de una vez, para que la biblioteca se repinte solo al final. */
+    suspend fun forAll(ids: List<Long>, change: suspend LibraryRepository.(Long) -> Unit) =
+        db.withTransaction { ids.forEach { change(it) } }
+
     private suspend fun edit(id: Long, change: (Game) -> Game) = db.withTransaction {
         dao.game(id)?.game?.let { dao.update(change(it)) }
     }

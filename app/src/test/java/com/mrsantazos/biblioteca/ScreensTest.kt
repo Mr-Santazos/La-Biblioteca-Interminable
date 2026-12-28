@@ -284,7 +284,7 @@ class ScreensTest {
             val state = LibraryState(false, filter.apply(all), total = all.size, favorites = all.count { it.game.favorite })
             LibraryScreen(
                 state, filter, false, UpdateState.None, {}, { filter = it(filter) }, {}, { _, _ -> }, {}, {},
-                onFavorite = { id, on -> all = all.map { if (it.game.id == id) it.copy(game = it.game.copy(favorite = on)) else it } },
+                onFavorite = { ids, on -> all = all.map { if (it.game.id in ids) it.copy(game = it.game.copy(favorite = on)) else it } },
                 bottomBar = { HomeBar(HomeTab.LIBRARY) {} },
             )
         }
@@ -609,7 +609,7 @@ class ScreensTest {
             )
             LibraryScreen(
                 state, filter, false, UpdateState.None, {}, { filter = it(filter) }, {},
-                { id, hidden -> all = all.map { if (it.game.id == id) it.copy(game = it.game.copy(hidden = hidden)) else it } },
+                { ids, hidden -> all = all.map { if (it.game.id in ids) it.copy(game = it.game.copy(hidden = hidden)) else it } },
                 {}, {},
             )
         }
@@ -626,6 +626,55 @@ class ScreensTest {
         compose.onNodeWithText("Volver a mostrar").performClick()
         compose.onNodeWithText("Ocultos (0)").performClick()
         compose.onNode(hasText("Control") and hasClickAction()).assertExists()
+    }
+
+    @Test fun `seleccionar varios juegos y ocultarlos a la vez`() {
+        var all by mutableStateOf(games)
+        var filter by mutableStateOf(LibraryFilter())
+        val opened = mutableListOf<Long>()
+        val queued = mutableListOf<Pair<List<Long>, Boolean>>()
+        show {
+            LibraryScreen(
+                LibraryState(false, filter.apply(all), total = all.size, all = all), filter, false, UpdateState.None, {}, { filter = it(filter) },
+                { opened += it },
+                { ids, hidden -> all = all.map { if (it.game.id in ids) it.copy(game = it.game.copy(hidden = hidden)) else it } },
+                {}, {},
+                onQueue = { ids, on -> queued += ids to on },
+                bottomBar = { HomeBar(HomeTab.LIBRARY) {} },
+            )
+        }
+        fun card(title: String) = compose.onNode(hasText(title) and hasClickAction())
+        card("Hades").performTouchInput { longClick() }
+        compose.onNodeWithText("1 seleccionado").assertExists()
+        card("Celeste").performClick()
+        card("Control").performClick()
+        capture("seleccion")
+        assertEquals(emptyList<Long>(), opened)
+
+        // La selección sigue aunque se busque otra cosa.
+        compose.onNodeWithText("Buscar en tus bibliotecas").performTextInput("okami")
+        card("Okami").performClick()
+        compose.onNodeWithText("4 seleccionados").assertExists()
+        card("Okami").performClick()
+        compose.onNodeWithContentDescription("Borrar búsqueda").performClick()
+        compose.onNodeWithText("Ocultar").performClick()
+        assertEquals(setOf("Hades", "Celeste", "Control"), all.filter { it.game.hidden }.map { it.game.title }.toSet())
+        compose.onNodeWithText("3 juegos ocultos").assertExists()
+        compose.onNodeWithText("Deshacer").performClick()
+        compose.runOnIdle { assertEquals(0, all.count { it.game.hidden }) }
+
+        // «Control» ya estaba en próximos: solo se añade el otro.
+        card("Control").performTouchInput { longClick() }
+        card("Hades").performClick()
+        compose.onNodeWithText("Añadir a próximos").performClick()
+        assertEquals(listOf(listOf(all.first { it.game.title == "Hades" }.game.id) to true), queued)
+
+        card("Hades").performTouchInput { longClick() }
+        compose.onNodeWithText("Seleccionar todos").performClick()
+        compose.onNodeWithText("${games.size} seleccionados").assertExists()
+        compose.onNodeWithContentDescription("Dejar de seleccionar").performClick()
+        card("Hades").performClick()
+        assertEquals(1, opened.size)
     }
 
     @Test fun `la biblioteca en modo claro`() {

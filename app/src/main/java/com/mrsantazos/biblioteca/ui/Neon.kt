@@ -104,6 +104,7 @@ internal fun NeonScaffold(
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -116,6 +117,7 @@ internal fun NeonScaffold(
         topBar = topBar,
         bottomBar = bottomBar,
         floatingActionButton = floatingActionButton,
+        snackbarHost = snackbarHost,
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         content = content,

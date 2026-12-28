@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.11.0
+
+Mantén pulsado un juego para seleccionar varios y ocultarlos o marcarlos a la vez.
+
+- Se pueden ocultar, añadir a favoritos o a próximos, y marcar como jugados o completados.
+- La selección se conserva al buscar o filtrar, y ocultar se puede deshacer.
+
 ## 0.10.1
 
 Las imágenes de la ficha se amplían al pulsarlas, y se pasa de una a otra deslizando.

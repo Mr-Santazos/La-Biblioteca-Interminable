@@ -1,12 +1,17 @@
 package com.mrsantazos.biblioteca.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -32,6 +38,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -44,6 +51,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +65,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,10 +87,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.update.UpdateState
+import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryScreen(
@@ -88,13 +103,15 @@ fun LibraryScreen(
     onUpdate: () -> Unit,
     onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
     onOpenGame: (Long) -> Unit,
-    onHide: (id: Long, hidden: Boolean) -> Unit,
+    onHide: (ids: List<Long>, hidden: Boolean) -> Unit,
     onAdd: () -> Unit,
     onAccounts: () -> Unit,
     download: InfoProgress? = null,
     onContinueDownload: () -> Unit = {},
-    onQueue: (id: Long, queued: Boolean) -> Unit = { _, _ -> },
-    onFavorite: (id: Long, favorite: Boolean) -> Unit = { _, _ -> },
+    onQueue: (ids: List<Long>, queued: Boolean) -> Unit = { _, _ -> },
+    onFavorite: (ids: List<Long>, favorite: Boolean) -> Unit = { _, _ -> },
+    onPlayed: (ids: List<Long>, played: Boolean) -> Unit = { _, _ -> },
+    onCompleted: (ids: List<Long>, completed: Boolean) -> Unit = { _, _ -> },
     suggestions: Int = 0,
     onReview: () -> Unit = {},
     /** Juegos con algo que no se ha encontrado al terminar la descarga. */
@@ -107,10 +124,41 @@ fun LibraryScreen(
     val atTop by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 } }
     // Con el filtro de los juegos que ya se ven: si no, se movería la lista anterior.
     BackToTopWhenChanged(state.filter) { grid.scrollToItem(0) }
+    // En el orden en que se marcan, que es el que tendrán en próximos. Sigue al filtrar, para juntar juegos de varias búsquedas.
+    var selection by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+    val selecting = selection.isNotEmpty()
+    val toggle = { id: Long -> selection = if (id in selection) selection - id else selection + id }
+    BackHandler(selecting) { selection = emptyList() }
+    val messages = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     NeonScaffold(
-        bottomBar = bottomBar,
+        snackbarHost = { SnackbarHost(messages) },
+        bottomBar = {
+            if (selecting) {
+                SelectionBar(
+                    selected = remember(state.all, selection) { state.all.associateBy { it.game.id }.let { all -> selection.mapNotNull(all::get) } },
+                    onAll = { selection = (selection + state.games.map { it.game.id }).distinct() },
+                    onClose = { selection = emptyList() },
+                    onHide = onHide,
+                    onQueue = onQueue,
+                    onFavorite = onFavorite,
+                    onPlayed = onPlayed,
+                    onCompleted = onCompleted,
+                    onDone = { message, undo ->
+                        selection = emptyList()
+                        scope.launch {
+                            messages.currentSnackbarData?.dismiss()
+                            val answer = messages.showSnackbar(message, if (undo != null) "Deshacer" else null, duration = SnackbarDuration.Short)
+                            if (answer == SnackbarResult.ActionPerformed) undo?.invoke()
+                        }
+                    },
+                )
+            } else {
+                bottomBar()
+            }
+        },
         floatingActionButton = {
-            if (state.total > 0) {
+            if (state.total > 0 && !selecting) {
                 ExtendedFloatingActionButton(
                     onClick = onAdd,
                     // Al bajar se encoge para no tapar las carátulas.
@@ -163,10 +211,9 @@ fun LibraryScreen(
                     items(state.games, key = { it.game.id }) {
                         GameCard(
                             it,
-                            onHide = { hidden -> onHide(it.game.id, hidden) },
-                            onQueue = { queued -> onQueue(it.game.id, queued) },
-                            onFavorite = { favorite -> onFavorite(it.game.id, favorite) },
-                        ) { onOpenGame(it.game.id) }
+                            selected = if (selecting) it.game.id in selection else null,
+                            onLongClick = { toggle(it.game.id) },
+                        ) { if (selecting) toggle(it.game.id) else onOpenGame(it.game.id) }
                     }
                 }
             }
@@ -417,43 +464,83 @@ internal val FavoriteColor = Color(0xFFC2185B)
 private val CompletedColor = Color(0xFF3A9D55)
 private val HalfwayColor = Color(0xFF2F7DD1)
 
+/** Lo que se puede hacer con los juegos marcados. Si todos lo tienen ya, el botón lo quita. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GameCard(
-    item: GameWithCopies,
-    onHide: (Boolean) -> Unit,
-    onQueue: (Boolean) -> Unit,
-    onFavorite: (Boolean) -> Unit,
-    onClick: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
+private fun SelectionBar(
+    selected: List<GameWithCopies>,
+    onAll: () -> Unit,
+    onClose: () -> Unit,
+    onHide: (List<Long>, Boolean) -> Unit,
+    onQueue: (List<Long>, Boolean) -> Unit,
+    onFavorite: (List<Long>, Boolean) -> Unit,
+    onPlayed: (List<Long>, Boolean) -> Unit,
+    onCompleted: (List<Long>, Boolean) -> Unit,
+    onDone: (message: String, undo: (() -> Unit)?) -> Unit,
+) = Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().neonEdge(top = true)) {
+    Column(Modifier.navigationBarsPadding().padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Clear, "Dejar de seleccionar") }
+            Text(
+                if (selected.size == 1) "1 seleccionado" else "${selected.size} seleccionados",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            TextButton(onClick = onAll) { Text("Seleccionar todos") }
+        }
+        // En los resultados, # es la «s» del plural.
+        @Composable
+        fun action(
+            add: String, remove: String, added: String, removed: String,
+            has: (Game) -> Boolean, change: (List<Long>, Boolean) -> Unit, canUndo: Boolean = false,
+        ) {
+            val on = !selected.all { has(it.game) }
+            AssistChip(
+                onClick = {
+                    // Los que ya estaban así no se tocan, y deshacer tampoco los cambia.
+                    val ids = selected.filter { has(it.game) != on }.map { it.game.id }
+                    change(ids, on)
+                    val result = (if (on) added else removed).replace("#", if (ids.size == 1) "" else "s")
+                    onDone("${counted(ids.size, "juego")} $result", if (canUndo) ({ change(ids, !on) }) else null)
+                },
+                enabled = selected.isNotEmpty(),
+                label = { Text(if (on) add else remove) },
+            )
+        }
+        FlowRow(Modifier.padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            action("Ocultar", "Volver a mostrar", "oculto#", "otra vez a la vista", { it.hidden }, onHide, canUndo = true)
+            action("Jugado", "Sin jugar", "jugado#", "sin jugar", { it.played }, onPlayed)
+            action("Completado", "Sin completar", "completado#", "sin completar", { it.completed }, onCompleted)
+            action("Añadir a favoritos", "Quitar de favoritos", "en favoritos", "fuera de favoritos", { it.favorite }, onFavorite, canUndo = true)
+            action("Añadir a próximos", "Quitar de próximos", "en próximos", "fuera de próximos", { it.queuePosition != null }, onQueue)
+        }
+    }
+}
+
+/** @param selected nulo si no se están seleccionando juegos. */
+@Composable
+private fun GameCard(item: GameWithCopies, selected: Boolean?, onLongClick: () -> Unit, onClick: () -> Unit) {
     val game = item.game
     Column(
         Modifier.combinedClickable(
-            onClickLabel = "Abrir ficha",
-            onLongClickLabel = "Más opciones",
-            onLongClick = { menu = true },
+            onClickLabel = when (selected) {
+                null -> "Abrir ficha"
+                true -> "Quitar de la selección"
+                false -> "Seleccionar"
+            },
+            onLongClickLabel = "Seleccionar varios",
+            onLongClick = onLongClick,
             onClick = onClick,
-        ),
+        ).semantics { selected?.let { this.selected = it } },
     ) {
-        DropdownMenu(menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(if (game.favorite) "Quitar de favoritos" else "Añadir a favoritos") },
-                onClick = { menu = false; onFavorite(!game.favorite) },
-            )
-            val queued = game.queuePosition != null
-            DropdownMenuItem(
-                text = { Text(if (queued) "Quitar de próximos" else "Añadir a próximos") },
-                onClick = { menu = false; onQueue(!queued) },
-            )
-            DropdownMenuItem(
-                text = { Text(if (game.hidden) "Volver a mostrar" else "Ocultar") },
-                onClick = { menu = false; onHide(!game.hidden) },
-            )
-        }
         Surface(
             shape = CoverShape,
             shadowElevation = 6.dp,
-            border = if (game.queuePosition != null) BorderStroke(3.dp, MaterialTheme.colorScheme.secondary) else null,
+            border = when {
+                selected == true -> BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
+                game.queuePosition != null -> BorderStroke(3.dp, MaterialTheme.colorScheme.secondary)
+                else -> null
+            },
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
         ) {
             Box {
@@ -468,6 +555,7 @@ private fun GameCard(
                 } else if (game.played) {
                     CoverBadge(Icons.Filled.PlayArrow, "Jugado, sin completar", HalfwayColor, corner)
                 }
+                selected?.let { SelectionMark(it) }
             }
         }
         Text(
@@ -503,6 +591,20 @@ private fun GameCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun BoxScope.SelectionMark(selected: Boolean) {
+    val accent = MaterialTheme.colorScheme.primary
+    if (selected) Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.3f)))
+    Box(
+        Modifier.align(Alignment.TopStart).padding(6.dp).size(26.dp)
+            .background(if (selected) accent else Color.Black.copy(alpha = 0.5f), CircleShape)
+            .border(2.dp, if (selected) accent else Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
     }
 }
 

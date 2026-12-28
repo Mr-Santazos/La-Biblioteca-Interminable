@@ -128,6 +128,8 @@ data class LibraryState(
     val audio: List<Language> = emptyList(),
     val text: List<Language> = emptyList(),
     val subtitles: List<Language> = emptyList(),
+    /** Todos, también los que no pasan el filtro. */
+    val all: List<GameWithCopies> = games,
 ) {
     companion object {
         fun of(
@@ -141,6 +143,7 @@ data class LibraryState(
                 loading = false,
                 games = filter.apply(games, genres, languages),
                 filter = filter,
+                all = games,
                 total = games.size,
                 duplicated = visible.count { it.isDuplicated },
                 favorites = visible.count { it.game.favorite },
@@ -168,17 +171,19 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         LibraryState.of(games, genres, languages, filter)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
 
-    fun setHidden(id: Long, hidden: Boolean) {
-        viewModelScope.launch { repository.setHidden(id, hidden) }
+    private fun forAll(ids: List<Long>, change: suspend LibraryRepository.(Long) -> Unit) {
+        viewModelScope.launch { repository.forAll(ids, change) }
     }
 
-    fun setFavorite(id: Long, favorite: Boolean) {
-        viewModelScope.launch { repository.setFavorite(id, favorite) }
-    }
+    fun setHidden(ids: List<Long>, hidden: Boolean) = forAll(ids) { setHidden(it, hidden) }
 
-    fun setQueued(id: Long, queued: Boolean) {
-        viewModelScope.launch { repository.setQueued(id, queued) }
-    }
+    fun setFavorite(ids: List<Long>, favorite: Boolean) = forAll(ids) { setFavorite(it, favorite) }
+
+    fun setQueued(ids: List<Long>, queued: Boolean) = forAll(ids) { setQueued(it, queued) }
+
+    fun setPlayed(ids: List<Long>, played: Boolean) = forAll(ids) { setPlayed(it, played) }
+
+    fun setCompleted(ids: List<Long>, completed: Boolean) = forAll(ids) { setCompleted(it, completed) }
 
     fun setFilter(change: (LibraryFilter) -> LibraryFilter) = _filter.update(change)
 }

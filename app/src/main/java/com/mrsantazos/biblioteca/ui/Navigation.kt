@@ -121,6 +121,8 @@ fun BibliotecaNavigation(container: AppContainer) {
                         onContinueDownload = continueDownload,
                         onQueue = library::setQueued,
                         onFavorite = library::setFavorite,
+                        onPlayed = library::setPlayed,
+                        onCompleted = library::setCompleted,
                         suggestions = suggestions.size,
                         onReview = { nav.navigate(SameGamesRoute) },
                         missing = if (download == null && MissingNotice.isNew(missing.counts(), seenMissing)) missing.size else 0,
@@ -138,7 +140,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                             games = queue,
                             onOpenGame = { nav.navigate(GameRoute(it)) },
                             onMove = { id, up -> writes.launch { repository.moveInQueue(id, up) } },
-                            onRemove = { library.setQueued(it, false) },
+                            onRemove = { library.setQueued(listOf(it), false) },
                             bottomBar = bar,
                         )
                     }

@@ -84,7 +84,7 @@ fun QueueScreen(
             }
             if (games.isEmpty()) {
                 Text(
-                    "Aún no hay ninguno. Mantén pulsado un juego de la biblioteca y elige «Añadir a próximos».",
+                    "Aún no hay ninguno. Mantén pulsado un juego de la biblioteca, marca los que quieras y elige «Añadir a próximos».",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
                 )
