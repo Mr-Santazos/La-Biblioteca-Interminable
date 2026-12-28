@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -37,6 +38,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -454,6 +457,25 @@ class ScreensTest {
         assertEquals("Textos en castellano, sin doblar", summary("0", "5", ""))
         assertEquals("No está en castellano, pero sí en español de Latinoamérica", summary("", "0,27", ""))
         assertEquals("No está en castellano", summary("0", "0", "0"))
+    }
+
+    @Test fun `las capturas se amplian y se pasan deslizando`() {
+        show { InfoSection(info) }
+        compose.onNodeWithContentDescription("Captura 2 de 2").performScrollTo()
+        compose.onNodeWithContentDescription("Captura 1 de 2").performScrollTo().performClick()
+        compose.onNodeWithText("1 de 2").assertExists()
+        compose.onNodeWithContentDescription("Captura ampliada 1 de 2").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("2 de 2").assertExists()
+        captureDialog("captura-ampliada")
+        // Ampliada con dos toques, al arrastrar se mueve la imagen y no se cambia.
+        compose.onNodeWithContentDescription("Captura ampliada 2 de 2").performTouchInput { doubleClick() }
+        compose.onNodeWithContentDescription("Captura ampliada 2 de 2").performTouchInput { swipeRight(centerX, centerX + 60f) }
+        compose.onNodeWithText("2 de 2").assertExists()
+        compose.onNodeWithContentDescription("Captura ampliada 2 de 2").performTouchInput { doubleClick() }
+        compose.onNodeWithContentDescription("Captura ampliada 2 de 2").performTouchInput { swipeRight() }
+        compose.onNodeWithText("1 de 2").assertExists()
+        compose.onNodeWithContentDescription("Cerrar").performClick()
+        compose.onNodeWithText("1 de 2").assertDoesNotExist()
     }
 
     @Test fun `la descripcion traducida deja ver la original`() {

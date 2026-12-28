@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.10.1
+
+Las imágenes de la ficha se amplían al pulsarlas, y se pasa de una a otra deslizando.
+
+- Ampliadas, se pueden acercar con dos dedos o tocando dos veces.
+
 ## 0.10.0
 
 Añade juegos físicos escaneando el código de barras o la portada.

@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -470,22 +468,7 @@ internal fun InfoSection(info: GameInfo, languages: @Composable () -> Unit = {})
             Text("Sobre el juego", style = MaterialTheme.typography.titleMedium)
             if (info.description.isNotBlank()) Description(info)
             val screenshots = info.screenshots.lines().filter { it.isNotBlank() }
-            if (screenshots.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(screenshots) { url ->
-                        AsyncImage(
-                            model = url,
-                            contentDescription = "Captura del juego",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .height(150.dp)
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                        )
-                    }
-                }
-            }
+            if (screenshots.isNotEmpty()) Screenshots(screenshots)
             listOf("Género" to info.genres, "Desarrollador" to info.developers, "Editor" to info.publishers)
                 .filter { it.second.isNotBlank() }
                 .forEach { (label, value) ->
