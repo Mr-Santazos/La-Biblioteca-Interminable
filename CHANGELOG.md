@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.8.0
+
+Logo e icono nuevos, con aire de videoclub de los 80 y 90.
+
+- El nombre va en letras metalizadas y neón, sobre un cartel negro con cuadrícula y estrellas.
+
 ## 0.7.2
 
 Los juegos ocultos cuentan en el total, pero no entre los que quedan sin jugar.

@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertCountEquals
@@ -349,7 +350,10 @@ class ScreensTest {
             Row {
                 listOf(192, 48).forEach { size ->
                     Box(Modifier.size(size.dp).clip(CircleShape)) {
-                        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize().background(Color(0xFF17303B)))
+                        // El móvil recorta los bordes del icono: solo se ven 72 de los 108.
+                        listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).forEach {
+                            Image(painterResource(it), null, Modifier.fillMaxSize().scale(1.5f))
+                        }
                     }
                 }
             }

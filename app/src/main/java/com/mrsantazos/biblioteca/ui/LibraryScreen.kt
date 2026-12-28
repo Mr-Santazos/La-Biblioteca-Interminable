@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.Language
@@ -121,8 +123,8 @@ fun LibraryScreen(
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            Header(state, filter, onFilter, onAccounts)
+        Column(Modifier.fillMaxSize()) {
+            Header(padding.calculateTopPadding(), state, filter, onFilter, onAccounts)
             UpdateBanner(update, onUpdate)
             download?.let { InfoBanner(it, onContinueDownload, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (suggestions > 0) {
@@ -267,13 +269,19 @@ private fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit) {
 
 @Composable
 private fun Header(
+    top: Dp,
     state: LibraryState,
     filter: LibraryFilter,
     onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
     onAccounts: () -> Unit,
 ) {
-    Logo(Modifier.padding(top = 12.dp)) {
-        TextButton(onClick = onAccounts, modifier = Modifier.padding(end = 8.dp)) { Text("Cuentas") }
+    Logo(top) {
+        TextButton(
+            onClick = onAccounts,
+            // El cartel es oscuro en los dos modos.
+            colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF8CC9D6)),
+            modifier = Modifier.padding(end = 8.dp),
+        ) { Text("Cuentas", maxLines = 1) }
     }
     if (state.total > 0) Counts(state)
     if (state.total == 0) return
