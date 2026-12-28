@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.2.5
+
+Corrige el enlace con EA, que no terminaba después de entrar.
+
 ## 0.2.4
 
 Corrige el bucle al enlazar Ubisoft.

@@ -86,6 +86,9 @@ class MoreStoresTest {
             )
         }
         val client = EaClient(http, server.url, "${server.url}/graphql")
+        val login = client.webLogin()
+        assertFalse(login.isDone(login.url, NoCookies))
+        assertTrue(login.isDone("https://www.ea.com/es", NoCookies))
         val session = client.login("")
         assertEquals("Dani", session.displayName)
         assertEquals("7", session.accountId)

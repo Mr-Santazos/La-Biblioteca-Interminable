@@ -17,7 +17,7 @@ android {
         minSdk = 28 // Mínimo que admite el cambio de clave de firma (ver signing/README.md).
         targetSdk = 36
         // La versión se cambia solo aquí. El código crece con ella: 1.2.3 es 10203.
-        versionName = "0.2.4"
+        versionName = "0.2.5"
         versionCode = versionName!!.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
     }
 

@@ -18,12 +18,10 @@ class EaClient(
     private val apiUrl: String = "https://service-aggregation-layer.juno.ea.com/graphql",
 ) : StoreClient {
     override val store = Store.EA
-    override val cookieUrls = listOf("https://accounts.ea.com", "https://signin.ea.com", "https://www.ea.com")
+    override val cookieUrls = listOf("https://accounts.ea.com/connect", "https://signin.ea.com", "https://www.ea.com")
 
-    override fun webLogin() = WebLogin(LOGIN_URL) { url, cookies ->
-        url.startsWith("https://www.ea.com/") &&
-            cookies.get("https://accounts.ea.com").orEmpty().let { "remid=" in it || "sid=" in it }
-    }
+    // Se empieza en la página de acceso, que solo lleva a la portada después de entrar.
+    override fun webLogin() = WebLogin(LOGIN_URL) { url, _ -> url.startsWith("https://www.ea.com/") }
 
     override suspend fun login(code: String): Credentials {
         val session = token()
@@ -56,7 +54,7 @@ class EaClient(
                 }
             } ?: throw expired()
             val answer = "https://ea/?${next.encodedFragment.orEmpty()}".toHttpUrl()
-            if (answer.queryParameter("error") != null) throw expired()
+            answer.queryParameter("error")?.let { throw expired(" ($it)") }
             answer.queryParameter("access_token")?.let { token ->
                 val seconds = answer.queryParameter("expires_in")?.toLongOrNull() ?: 3600
                 return Credentials(
@@ -91,13 +89,13 @@ class EaClient(
         val body = try {
             http.fetchJson(request)
         } catch (e: HttpStatusException) {
-            if (e.code == 401 || e.code == 403) throw expired()
+            if (e.code == 401 || e.code == 403) throw expired(" (${e.code})")
             throw e
         }
         return body["data"]
     }
 
-    private fun expired() = LoginRequiredException("EA pide volver a iniciar sesión")
+    private fun expired(detail: String = "") = LoginRequiredException("EA pide volver a iniciar sesión$detail")
 
     private companion object {
         // Solo los comprados en EA: los de Steam y Epic ya llegan por su tienda.
