@@ -165,7 +165,7 @@ class CoverClient(
         return if (address.isBlank() || title.text.isBlank()) null else CoverOption(title.text, address, source)
     }
 
-    private suspend fun get(url: String, params: HttpUrl.Builder.() -> Unit) = http.getPublic(url, params)
+    private suspend fun get(url: String, params: HttpUrl.Builder.() -> Unit) = http.getPublic(url, params = params)
 
     private companion object {
         const val MAX_PER_SOURCE = 9
@@ -184,9 +184,15 @@ internal fun userAgentFor(host: String, contact: String = WIKIPEDIA_CONTACT): St
 }
 
 /** Consulta sin sesión, identificada con un nombre genérico. */
-internal suspend fun OkHttpClient.getPublic(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement {
+internal suspend fun OkHttpClient.getPublic(
+    url: String,
+    headers: Map<String, String> = emptyMap(),
+    params: HttpUrl.Builder.() -> Unit = {},
+): JsonElement {
     val address = url.toHttpUrl().newBuilder().apply(params).build()
-    return fetchJson(Request.Builder().url(address).header("User-Agent", userAgentFor(address.host)).build())
+    val request = Request.Builder().url(address).header("User-Agent", userAgentFor(address.host))
+    headers.forEach { (name, value) -> request.header(name, value) }
+    return fetchJson(request.build())
 }
 
 /** Carátulas verticales. En los juegos recientes su dirección no se puede deducir y hay que preguntarla. */

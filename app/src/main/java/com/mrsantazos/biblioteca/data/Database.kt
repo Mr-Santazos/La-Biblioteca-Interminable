@@ -121,7 +121,21 @@ interface LibraryDao {
     @Query("SELECT id AS gameId, steamAppId FROM games WHERE steamAppId IS NOT NULL AND id NOT IN (SELECT gameId FROM game_languages)")
     suspend fun withoutLanguages(): List<GameOnSteam>
 
+    /** Los que ya tienen ficha y no están en Steam, o Steam no dice sus idiomas, y falta buscarlos en alguna de las [stores]. */
+    @Query(
+        "SELECT games.* FROM games LEFT JOIN game_languages ON gameId = id WHERE hidden = 0 AND infoCheckedAt IS NOT NULL AND " +
+            "CASE WHEN gameId IS NULL THEN steamAppId IS NULL " +
+            "ELSE audio = '' AND text = '' AND subtitles = '' AND searched != :stores END ORDER BY id",
+    )
+    suspend fun withoutStoreLanguages(stores: String): List<Game>
+
+    @Query("SELECT * FROM game_languages WHERE gameId = :id")
+    suspend fun languages(id: Long): GameLanguages?
+
     @Upsert suspend fun save(languages: GameLanguages)
+
+    @Query("DELETE FROM game_languages WHERE gameId = :id")
+    suspend fun deleteLanguages(id: Long)
 
     @Query("DELETE FROM game_languages WHERE audio = '' AND text = '' AND subtitles = ''")
     suspend fun retryMissingLanguages()
@@ -198,7 +212,7 @@ interface LibraryDao {
 
 @Database(
     entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -206,6 +220,7 @@ interface LibraryDao {
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8),
     ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {

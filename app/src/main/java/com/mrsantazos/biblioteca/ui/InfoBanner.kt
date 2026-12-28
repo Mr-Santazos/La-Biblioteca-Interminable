@@ -34,7 +34,11 @@ fun InfoBanner(progress: InfoProgress, onContinue: () -> Unit, modifier: Modifie
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    (if (work is InfoWork.Running) "Descargando información: " else "Información: ") +
+                    when {
+                        work !is InfoWork.Running -> "Información: "
+                        work.languages != null -> "Buscando idiomas en otras tiendas: "
+                        else -> "Descargando información: "
+                    } +
                         "${progress.done} de ${progress.total}",
                     style = MaterialTheme.typography.titleSmall,
                 )

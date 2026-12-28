@@ -29,6 +29,7 @@ import androidx.navigation.toRoute
 import com.mrsantazos.biblioteca.AppContainer
 import com.mrsantazos.biblioteca.data.Copy
 import com.mrsantazos.biblioteca.data.GameWithCopies
+import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
@@ -395,6 +396,12 @@ private class RepositoryGameActions(
     override fun setHidden(hidden: Boolean) = write { setHidden(id, hidden) }
     override fun setFavorite(favorite: Boolean) = write { setFavorite(id, favorite) }
     override fun setQueued(queued: Boolean) = write { setQueued(id, queued) }
+    override fun setLanguages(audio: Set<Language>, text: Set<Language>, subtitles: Set<Language>) = write {
+        setLanguages(id, audio, text, subtitles)
+        // Sin ninguno se vuelven a buscar.
+        if (audio.isEmpty() && text.isEmpty() && subtitles.isEmpty()) container.scheduler.fetchInfo()
+    }
+
     override suspend fun findCovers(text: String) = container.covers.options(text)
 
     override fun rename(title: String) = write {

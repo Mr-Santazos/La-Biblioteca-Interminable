@@ -102,7 +102,13 @@ data class GameInfo(
     @ColumnInfo(defaultValue = "") val descriptionEs: String = "",
 )
 
-/** Los idiomas de un juego según Steam, con sus números separados por comas (ver [Language]). Vacíos si no se sabe. */
+/**
+ * Los idiomas de un juego, con sus números separados por comas (ver [Language]). Vacíos si no se sabe.
+ *
+ * @property source la tienda que los ha dado, [BY_HAND] si los puso el usuario, o vacío si es Steam.
+ * @property searched las tiendas en las que ya se ha buscado sin encontrar nada, separadas por comas.
+ */
+@Serializable
 @Entity(
     tableName = "game_languages",
     foreignKeys = [
@@ -119,10 +125,22 @@ data class GameLanguages(
     val audio: String = "",
     val text: String = "",
     val subtitles: String = "",
+    @ColumnInfo(defaultValue = "") val source: String = "",
+    @ColumnInfo(defaultValue = "") val searched: String = "",
 ) {
     @get:Ignore val audioLanguages get() = Language.parse(audio)
     @get:Ignore val textLanguages get() = Language.parse(text)
-    @get:Ignore val subtitleLanguages get() = Language.parse(subtitles)
+    @get:Ignore val subtitleLanguages get() = Language.parse(if (textsIncludeSubtitles) text else subtitles)
+
+    /** Estas tiendas dan una sola lista para los textos y los subtítulos. */
+    @get:Ignore val textsIncludeSubtitles get() = source == Store.GOG.label || source == Store.PLAYSTATION.label || source == Store.NINTENDO.label
+
+    @get:Ignore val isEmpty get() = audio.isEmpty() && text.isEmpty() && subtitles.isEmpty()
+    @get:Ignore val byHand get() = source == BY_HAND
+
+    companion object {
+        const val BY_HAND = "a mano"
+    }
 }
 
 data class GameOnSteam(val gameId: Long, val steamAppId: Long)
@@ -186,6 +204,10 @@ data class Merge(
     val copyIds: String,
     /** Por qué los ha unido la aplicación. Vacío si los unió el usuario. */
     @ColumnInfo(defaultValue = "") val reason: String = "",
+    /** Los idiomas que el usuario había puesto al juego unido, en JSON. */
+    @ColumnInfo(defaultValue = "") val languages: String = "",
+    /** Si esos idiomas pasaron al otro juego, porque no los tenía puestos a mano. */
+    @ColumnInfo(defaultValue = "0") val languagesMoved: Boolean = false,
 ) {
     val automatic get() = reason.isNotEmpty()
 

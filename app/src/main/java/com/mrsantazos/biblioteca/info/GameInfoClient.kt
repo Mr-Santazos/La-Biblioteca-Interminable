@@ -149,5 +149,5 @@ class GameInfoClient(
         return page["extract"].text.ifBlank { null }?.let { it to page["fullurl"].text }
     }
 
-    private suspend fun get(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement = http.getPublic(url, params)
+    private suspend fun get(url: String, params: HttpUrl.Builder.() -> Unit): JsonElement = http.getPublic(url, params = params)
 }

@@ -27,7 +27,20 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     suspend fun saveLanguages(languages: GameLanguages) = db.withTransaction {
         // El juego puede haberse unido con otro mientras se buscaba.
-        if (dao.game(languages.gameId) != null) dao.save(languages)
+        // Lo que el usuario pone a mano no lo cambia una búsqueda.
+        if (dao.game(languages.gameId) != null && dao.languages(languages.gameId)?.byHand != true) dao.save(languages)
+    }
+
+    suspend fun withoutStoreLanguages(stores: List<Store>) = dao.withoutStoreLanguages(stores.joinToString(",") { it.name })
+
+    suspend fun gameNow(id: Long) = dao.game(id)
+    suspend fun languages(id: Long) = dao.languages(id)
+
+    /** Los idiomas que elige el usuario. Sin ninguno, se vuelven a buscar en las tiendas. */
+    suspend fun setLanguages(id: Long, audio: Set<Language>, text: Set<Language>, subtitles: Set<Language>) = db.withTransaction {
+        fun codes(languages: Set<Language>) = languages.sorted().joinToString(",") { it.code.toString() }
+        val chosen = GameLanguages(id, codes(audio), codes(text), codes(subtitles), GameLanguages.BY_HAND)
+        if (chosen.isEmpty) dao.deleteLanguages(id) else if (dao.game(id) != null) dao.save(chosen)
     }
 
     suspend fun untranslated() = dao.untranslated()
@@ -169,8 +182,11 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         edit(id) { it.copy(metacritic = score, metacriticCheckedAt = System.currentTimeMillis()) }
 
     /** Con otro título puede ser otro juego para los buscadores, así que se vuelve a consultar la ficha. */
-    suspend fun rename(id: Long, title: String) = edit(id) {
-        it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title), infoCheckedAt = null, coverCheckedAt = null, durationCheckedAt = null)
+    suspend fun rename(id: Long, title: String) = db.withTransaction {
+        edit(id) {
+            it.copy(title = title.trim(), normalizedTitle = TitleNormalizer.normalize(title), infoCheckedAt = null, coverCheckedAt = null, durationCheckedAt = null)
+        }
+        if (dao.languages(id)?.isEmpty == true) dao.deleteLanguages(id)
     }
 
     /** Une [from] dentro de [into] sin perder valoraciones ni notas. */
@@ -178,6 +194,10 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         if (from == into) return@withTransaction
         val a = dao.game(from)?.game ?: return@withTransaction
         val b = dao.game(into)?.game ?: return@withTransaction
+        val languages = dao.languages(from)?.takeUnless { it.isEmpty }
+        val known = dao.languages(into)?.takeUnless { it.isEmpty }
+        val byHand = languages?.byHand == true
+        val moveLanguages = languages != null && (known == null || byHand && !known.byHand)
         dao.insert(
             Merge(
                 intoId = into,
@@ -186,8 +206,11 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
                 into = Json.encodeToString(b),
                 copyIds = dao.game(from)!!.copies.joinToString(",") { it.id.toString() },
                 reason = reason,
+                languages = if (byHand) Json.encodeToString(languages) else "",
+                languagesMoved = byHand && moveLanguages,
             ),
         )
+        if (moveLanguages) dao.save(languages.copy(gameId = into))
         dao.update(merged(a, b))
         dao.moveCopies(from, into)
         dao.moveInfo(from, into) // Solo si el otro no tenía ficha.
@@ -274,6 +297,13 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
                 notes = restored { it.notes },
             ),
         )
+        val languages = merge.languages.ifEmpty { null }?.let { Json.decodeFromString<GameLanguages>(it) }
+        val shown = dao.languages(merge.intoId)
+        // Los de una tienda se vuelven a buscar, porque podían ser los del juego que se separa.
+        if (shown?.byHand != true || merge.languagesMoved && shown == languages?.copy(gameId = merge.intoId)) {
+            dao.deleteLanguages(merge.intoId)
+        }
+        languages?.let { dao.save(it.copy(gameId = from.id)) }
         dao.deleteMerge(mergeId)
         keepApart(from.id, merge.intoId)
     }
@@ -313,7 +343,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         // Lo que el usuario anotó se conserva aunque el juego ya no esté en ninguna tienda.
         // "Jugado" no cuenta si se marcó solo por las horas de esta copia.
         val game = if (copy.playtimeMinutes > 0) rest.game.copy(played = false) else rest.game
-        if (!game.hasUserData) dao.deleteGame(game.id)
+        if (!game.hasUserData && dao.languages(game.id)?.byHand != true) dao.deleteGame(game.id)
     }
 
     suspend fun account(store: Store) = dao.account(store)

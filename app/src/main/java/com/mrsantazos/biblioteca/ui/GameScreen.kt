@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,8 +66,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -77,6 +81,7 @@ import com.mrsantazos.biblioteca.data.GameLanguages
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.Merge
+import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.info.CoverOption
 import com.mrsantazos.biblioteca.info.looksEnglish
@@ -92,6 +97,8 @@ interface GameActions {
     fun setHidden(hidden: Boolean)
     fun setFavorite(favorite: Boolean)
     fun setQueued(queued: Boolean)
+    /** Sin ninguno, se vuelven a buscar en las tiendas. */
+    fun setLanguages(audio: Set<Language>, text: Set<Language>, subtitles: Set<Language>)
     fun rename(title: String)
     fun mergeInto(other: Long)
     fun split(copy: Copy)
@@ -104,7 +111,7 @@ interface GameActions {
     fun deleteGame()
 }
 
-private enum class GameDialog { RENAME, METACRITIC, MERGE, UNMERGE, COVER }
+private enum class GameDialog { RENAME, METACRITIC, MERGE, UNMERGE, COVER, LANGUAGES }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -213,9 +220,8 @@ fun GameScreen(
             val automatic = undoable.filter { it.automatic }
             if (automatic.isNotEmpty()) AutomaticMerges(item, automatic, actions::unmerge)
 
-            languages?.let { LanguageSection(it) }
-
-            info?.let { InfoSection(it) }
+            val languageSection = @Composable { LanguageSection(languages) { dialog = GameDialog.LANGUAGES } }
+            if (info != null) InfoSection(info, languageSection) else languageSection()
 
             Notes(game, actions::setNotes)
         }
@@ -235,6 +241,7 @@ fun GameScreen(
         ) { actions.setMetacritic(it.trim().toIntOrNull()) }
         GameDialog.MERGE -> MergeDialog(others, { dialog = null }, actions::mergeInto)
         GameDialog.UNMERGE -> UnmergeDialog(item, undoable, { dialog = null }, actions)
+        GameDialog.LANGUAGES -> LanguageDialog(languages, { dialog = null }, actions::setLanguages)
         GameDialog.COVER -> CoverDialog(game.title, { dialog = null }, actions)
         null -> Unit
     }
@@ -449,8 +456,9 @@ private fun MetacriticRow(game: Game, onEdit: () -> Unit) {
     }
 }
 
+/** @param languages va después del editor. */
 @Composable
-internal fun InfoSection(info: GameInfo) {
+internal fun InfoSection(info: GameInfo, languages: @Composable () -> Unit = {}) {
     val browser = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Sobre el juego", style = MaterialTheme.typography.titleMedium)
@@ -480,6 +488,7 @@ internal fun InfoSection(info: GameInfo) {
                     Text(value)
                 }
             }
+        languages()
         TextButton(onClick = { browser.openUri(info.sourceUrl) }, contentPadding = PaddingValues(0.dp)) {
             Text("Ver en ${info.source}")
         }
@@ -511,15 +520,32 @@ private fun Caption(text: String, modifier: Modifier = Modifier) = Text(
     modifier = modifier,
 )
 
-/** Primero, qué hay en castellano; después, todos los idiomas. */
+/** Primero, qué hay en castellano; después, todos los idiomas. Sin [onEdit] no se pueden cambiar. */
 @Composable
-internal fun LanguageSection(languages: GameLanguages) {
-    val kinds = listOf(
-        "Voces" to languages.audioLanguages,
-        "Textos" to languages.textLanguages,
-        "Subtítulos" to languages.subtitleLanguages,
-    )
-    if (kinds.all { it.second.isEmpty() }) return
+internal fun LanguageSection(languages: GameLanguages?, onEdit: (() -> Unit)? = null) {
+    if (languages == null || languages.isEmpty) {
+        if (onEdit == null) return
+        Column {
+            Text("Idiomas", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "No se sabe en qué idiomas está.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            TextButton(onClick = onEdit, contentPadding = PaddingValues(0.dp)) { Text("Poner idiomas") }
+        }
+        return
+    }
+    val kinds = when {
+        languages.source == Store.NINTENDO.label -> listOf("Disponible en" to languages.textLanguages)
+        languages.textsIncludeSubtitles ->
+            listOf("Voces" to languages.audioLanguages, "Textos y subtítulos" to languages.textLanguages)
+        else -> listOf(
+            "Voces" to languages.audioLanguages,
+            "Textos" to languages.textLanguages,
+            "Subtítulos" to languages.subtitleLanguages,
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Idiomas", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -537,8 +563,76 @@ internal fun LanguageSection(languages: GameLanguages) {
                 Text(list.joinToString(", ") { it.label })
             }
         }
-        Caption("Según Steam. En otras tiendas puede cambiar.")
+        Caption(
+            when (languages.source) {
+                GameLanguages.BY_HAND -> "Los has puesto tú."
+                Store.NINTENDO.label -> "Según Nintendo, que no distingue las voces de los textos. En otras tiendas puede cambiar."
+                else -> "Según ${languages.source.ifEmpty { "Steam" }}. En otras tiendas puede cambiar."
+            },
+        )
+        onEdit?.let { TextButton(onClick = it, contentPadding = PaddingValues(0.dp)) { Text("Cambiar idiomas") } }
     }
+}
+
+/** Para marcar a mano los idiomas de las voces, los textos y los subtítulos. */
+@Composable
+private fun LanguageDialog(
+    current: GameLanguages?,
+    onDismiss: () -> Unit,
+    onSave: (audio: Set<Language>, text: Set<Language>, subtitles: Set<Language>) -> Unit,
+) {
+    // Con sus números, como en la base de datos, para que no se pierdan al girar el móvil.
+    val audio = rememberSaveable { mutableStateOf(current?.audio.orEmpty()) }
+    val text = rememberSaveable { mutableStateOf(current?.text.orEmpty()) }
+    val subtitles = rememberSaveable {
+        mutableStateOf(current?.subtitleLanguages.orEmpty().joinToString(",") { it.code.toString() })
+    }
+    val columns = listOf("Voces" to audio, "Textos" to text, "Subtítulos" to subtitles)
+    fun save() = onSave(Language.parse(audio.value), Language.parse(text.value), Language.parse(subtitles.value))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Idiomas") },
+        text = {
+            Column {
+                Row {
+                    Box(Modifier.weight(1f))
+                    columns.forEach { (label, _) ->
+                        Text(
+                            if (label == "Subtítulos") "Subt." else label,
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.width(48.dp),
+                        )
+                    }
+                }
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(Language.entries) { language ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(language.label, Modifier.weight(1f))
+                            columns.forEach { (label, codes) ->
+                                val chosen = Language.parse(codes.value)
+                                Checkbox(
+                                    checked = language in chosen,
+                                    onCheckedChange = { checked ->
+                                        val now = if (checked) chosen + language else chosen - language
+                                        codes.value = now.joinToString(",") { it.code.toString() }
+                                    },
+                                    modifier = Modifier.width(48.dp).semantics { contentDescription = "$label: ${language.label}" },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (current?.byHand == true) {
+                    TextButton(onClick = { onSave(emptySet(), emptySet(), emptySet()); onDismiss() }) {
+                        Text("Volver a buscarlos en las tiendas")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { save(); onDismiss() }) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 internal fun spanishSummary(languages: GameLanguages): String {
@@ -546,6 +640,7 @@ internal fun spanishSummary(languages: GameLanguages): String {
     val text = Language.SPANISH in languages.textLanguages
     val subtitles = Language.SPANISH in languages.subtitleLanguages
     return when {
+        languages.source == Store.NINTENDO.label && text -> "En castellano, aunque no se sabe si las voces también"
         audio && text -> "Completamente en castellano, con voces dobladas"
         audio -> "Voces en castellano, con los textos en otro idioma"
         text && subtitles -> "Textos y subtítulos en castellano, sin doblar"

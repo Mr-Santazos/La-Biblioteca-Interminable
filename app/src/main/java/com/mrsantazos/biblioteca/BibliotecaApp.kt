@@ -21,6 +21,7 @@ import com.mrsantazos.biblioteca.info.GameLookup
 import com.mrsantazos.biblioteca.info.LanguageClient
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.info.SpanishDetails
+import com.mrsantazos.biblioteca.info.StoreLanguageClient
 import com.mrsantazos.biblioteca.info.Translator
 import com.mrsantazos.biblioteca.info.userAgentFor
 import com.mrsantazos.biblioteca.stores.AmazonClient
@@ -101,6 +102,7 @@ class AppContainer(private val context: Context) {
     val durations = DurationClient(http, sourceHealth)
     val lookup = GameLookup(gameInfo::find, durations::find)
     val languages = LanguageClient(http, sourceHealth)
+    val storeLanguages = StoreLanguageClient(http, sourceHealth)
     val translator = Translator()
     val spanishDetails by lazy { SpanishDetails(repository, languages::find, translator::toSpanish) }
     val instantGaming by lazy { InstantGamingClient(browserHttp) }

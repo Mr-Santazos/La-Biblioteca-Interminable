@@ -29,6 +29,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import com.mrsantazos.biblioteca.BibliotecaApp
 import com.mrsantazos.biblioteca.MainActivity
+import com.mrsantazos.biblioteca.data.InfoCount
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -57,7 +58,9 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result {
         container.spanishDetails.refresh()
-        if (container.repository.nextWithoutInfo() == null) return Result.success()
+        val languages = LanguageSearch(container.repository, container.storeLanguages::find)
+        val downloads = container.repository.nextWithoutInfo() != null
+        if (!downloads && !languages.hasWork()) return Result.success()
         val foreground = try {
             setForeground(getForegroundInfo())
             true
@@ -65,6 +68,23 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             false // Android 12 no deja empezar con la aplicación cerrada.
         }
         val deadline = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(8)
+        val expired = { !foreground && System.currentTimeMillis() > deadline }
+        val outcome = if (downloads) download(expired, foreground) else InfoDownloader.Outcome.DONE
+        val searched = languages.run(expired) { title, progress ->
+            setProgress(workDataOf(TITLE to title, LANGUAGES to progress.pending, LANGUAGES_TOTAL to progress.total))
+            if (foreground) showNotification(title, progress)
+        }
+        return when {
+            outcome == InfoDownloader.Outcome.STUCK -> Result.retry()
+            outcome == InfoDownloader.Outcome.MORE || !searched -> {
+                container.scheduler.continueInfo()
+                Result.success()
+            }
+            else -> Result.success()
+        }
+    }
+
+    private suspend fun download(expired: () -> Boolean, foreground: Boolean): InfoDownloader.Outcome {
         val downloader = InfoDownloader(
             container.repository,
             container.sourceHealth,
@@ -73,21 +93,14 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             container.durations::find,
             ::download,
         )
-        val outcome = downloader.run(expired = { !foreground && System.currentTimeMillis() > deadline }) { title, waiting ->
+        val outcome = downloader.run(expired) { title, waiting ->
             setProgress(workDataOf(TITLE to title, WAITING to waiting))
             if (foreground) showNotification(title)
         }
         // Con las notas y las fichas se reconocen más juegos repetidos.
         container.repository.mergeSameGames()
         container.spanishDetails.refresh()
-        return when (outcome) {
-            InfoDownloader.Outcome.DONE -> Result.success()
-            InfoDownloader.Outcome.MORE -> {
-                container.scheduler.continueInfo()
-                Result.success()
-            }
-            InfoDownloader.Outcome.STUCK -> Result.retry()
-        }
+        return outcome
     }
 
     private suspend fun download(url: String): Boolean {
@@ -105,14 +118,14 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return ForegroundInfo(NOTIFICATION, notification(""), type)
     }
 
-    private suspend fun showNotification(title: String) {
+    private suspend fun showNotification(title: String, languages: InfoCount? = null) {
         val allowed = Build.VERSION.SDK_INT < 33 ||
             applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PERMISSION_GRANTED
-        if (allowed) notifications.notify(NOTIFICATION, notification(title))
+        if (allowed) notifications.notify(NOTIFICATION, notification(title, languages))
     }
 
-    private suspend fun notification(title: String): Notification {
-        val count = container.repository.infoCount.first()
+    private suspend fun notification(title: String, languages: InfoCount? = null): Notification {
+        val count = languages ?: container.repository.infoCount.first()
         val done = count.total - count.pending
         val open = PendingIntent.getActivity(
             applicationContext,
@@ -122,7 +135,7 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         )
         return NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Descargando información: $done de ${count.total}")
+            .setContentTitle((if (languages != null) "Buscando idiomas: " else "Descargando información: ") + "$done de ${count.total}")
             .setContentText(title)
             .setProgress(count.total, done, false)
             .setContentIntent(open)
@@ -134,6 +147,8 @@ class InfoWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         const val TITLE = "title"
         const val WAITING = "waiting"
+        const val LANGUAGES = "languages"
+        const val LANGUAGES_TOTAL = "languagesTotal"
         private const val CHANNEL = "downloads"
         private const val NOTIFICATION = 1
     }
@@ -196,6 +211,8 @@ class WorkScheduler(context: Context) {
             running != null -> InfoWork.Running(
                 running.progress.getString(InfoWorker.TITLE).orEmpty(),
                 running.progress.getBoolean(InfoWorker.WAITING, false),
+                InfoCount(running.progress.getInt(InfoWorker.LANGUAGES_TOTAL, 0), running.progress.getInt(InfoWorker.LANGUAGES, 0))
+                    .takeIf { it.pending > 0 },
             )
             queued == null -> InfoWork.Stopped
             queued.runAttemptCount > 0 -> InfoWork.Paused(queued.nextScheduleTimeMillis)

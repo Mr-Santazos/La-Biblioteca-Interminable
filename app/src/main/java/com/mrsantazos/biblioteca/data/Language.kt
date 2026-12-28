@@ -38,5 +38,45 @@ enum class Language(val code: Int, val label: String) {
 
         fun parse(codes: String): Set<Language> =
             codes.split(',').mapNotNull { byCode[it.toIntOrNull()] }.sorted().toCollection(LinkedHashSet())
+
+        /** El idioma de un código como «es-ES» o «pt_BR», o de un nombre en inglés, según lo escriba cada tienda. */
+        fun of(name: String): Language? {
+            val tag = name.trim().lowercase().replace('_', '-')
+            return byTag[tag] ?: byTag[tag.substringBefore('-')]
+                ?.let { if (it == SPANISH) LATIN_AMERICAN else it }
+        }
+
+        private val byTag = buildMap {
+            fun add(language: Language, vararg tags: String) = tags.forEach { put(it, language) }
+            add(SPANISH, "es", "es-es", "spanish")
+            add(LATIN_AMERICAN, "es-mx", "es-419", "esla")
+            add(ENGLISH, "en", "english")
+            add(GERMAN, "de", "german")
+            add(ARABIC, "ar", "arabic")
+            add(BULGARIAN, "bg", "bl", "bulgarian")
+            add(CZECH, "cs", "cz", "czech")
+            add(SIMPLIFIED_CHINESE, "zh", "cn", "zh-cn", "zh-hans", "chinese", "simplified-chinese")
+            add(TRADITIONAL_CHINESE, "zh-tw", "zh-hk", "zh-hant", "ch", "traditional-chinese")
+            add(KOREAN, "ko", "korean")
+            add(DANISH, "da", "danish")
+            add(FINNISH, "fi", "finnish")
+            add(FRENCH, "fr", "french")
+            add(GREEK, "el", "gr", "gk", "greek")
+            add(HUNGARIAN, "hu", "hungarian")
+            add(ITALIAN, "it", "italian")
+            add(JAPANESE, "ja", "jp", "japanese")
+            add(DUTCH, "nl", "dutch")
+            add(NORWEGIAN, "no", "nb", "nn", "norwegian")
+            add(POLISH, "pl", "polish")
+            add(PORTUGUESE, "pt", "pt-pt", "portuguese")
+            add(BRAZILIAN, "pt-br", "br", "brazilian-portuguese")
+            add(ROMANIAN, "ro", "romanian")
+            add(RUSSIAN, "ru", "russian")
+            add(SWEDISH, "sv", "sb", "swedish")
+            add(THAI, "th", "thai")
+            add(TURKISH, "tr", "turkish")
+            add(UKRAINIAN, "uk", "ukrainian")
+            add(VIETNAMESE, "vi", "vietnamese")
+        }
     }
 }

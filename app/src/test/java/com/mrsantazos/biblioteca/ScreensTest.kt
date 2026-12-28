@@ -480,6 +480,8 @@ class ScreensTest {
     @Test fun `la ficha permite valorar y desunir`() {
         var rated = -1
         var unmerged: Merge? = null
+        var chosen = emptyList<Set<Language>>()
+        var spoken by mutableStateOf(languages[4])
         val actions = object : GameActions {
             override fun unmerge(merge: Merge) { unmerged = merge }
             override suspend fun findCovers(text: String) = emptyList<CoverOption>()
@@ -494,6 +496,9 @@ class ScreensTest {
             override fun setHidden(hidden: Boolean) = Unit
             override fun setFavorite(favorite: Boolean) = Unit
             override fun setQueued(queued: Boolean) = Unit
+            override fun setLanguages(audio: Set<Language>, text: Set<Language>, subtitles: Set<Language>) {
+                chosen = listOf(audio, text, subtitles)
+            }
             override fun rename(title: String) = Unit
             override fun mergeInto(other: Long) = Unit
             override fun split(copy: Copy) = Unit
@@ -506,7 +511,7 @@ class ScreensTest {
             Merge(3, hades.game.id, "Hades Deluxe Edition", "", "", hades.copies[1].id.toString(), "Solo cambia la edición o la versión"),
             Merge(2, hades.game.id, "Ya separado", "", "", "9999"),
         )
-        show { GameScreen(hades, info, languages[4], emptyList(), merges, actions) {} }
+        show { GameScreen(hades, info, spoken, emptyList(), merges, actions) {} }
         compose.onNodeWithText("Lo tienes en 3 bibliotecas").assertExists()
         capture("ficha")
         compose.onNodeWithText("Ver en Steam").performScrollTo()
@@ -516,6 +521,22 @@ class ScreensTest {
         assertEquals(3, rated)
         compose.onNodeWithContentDescription("5 estrellas").performClick()
         assertEquals(0, rated)
+
+        spoken = GameLanguages(4, audio = "0", text = "0,5", source = "GOG")
+        compose.onNodeWithText("Textos y subtítulos en castellano, sin doblar").assertExists()
+        compose.onNodeWithText("Según GOG. En otras tiendas puede cambiar.").performScrollTo()
+        capture("ficha-idiomas-gog")
+        spoken = GameLanguages(4, text = "0,5", source = "Nintendo")
+        compose.onNodeWithText("En castellano, aunque no se sabe si las voces también").assertExists()
+        spoken = null
+        compose.onNodeWithText("Poner idiomas").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Voces: Castellano").performClick()
+        compose.onNodeWithContentDescription("Textos: Castellano").performClick()
+        compose.onNodeWithContentDescription("Textos: Inglés").performClick()
+        compose.onNodeWithContentDescription("Textos: Inglés").performClick()
+        captureDialog("poner-idiomas")
+        compose.onNodeWithText("Guardar").performClick()
+        assertEquals(listOf(setOf(Language.SPANISH), setOf(Language.SPANISH), emptySet()), chosen)
 
         compose.onNodeWithContentDescription("Más opciones").performClick()
         compose.onNodeWithText("Desunir").performClick()

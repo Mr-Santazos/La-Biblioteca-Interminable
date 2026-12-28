@@ -117,8 +117,8 @@ fun WishGameScreen(
                 )
             }
             details.duration?.let { DurationSection(it.main, it.extra, it.full) }
-            details.languages?.let { LanguageSection(it) }
-            details.info?.let { InfoSection(it) }
+            val languages = @Composable { LanguageSection(details.languages) }
+            if (details.info != null) InfoSection(details.info, languages) else languages()
             when {
                 details.loading -> {
                     Text("Buscando información…", color = MaterialTheme.colorScheme.onSurfaceVariant)

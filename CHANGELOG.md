@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.6.0
+
+Idiomas de los juegos que no están en Steam, y opción de ponerlos a mano.
+
+- Si Steam no dice los idiomas de un juego, se buscan en Xbox, GOG, PlayStation y Nintendo, primero en la tienda donde lo tienes.
+- Los idiomas van en la ficha detrás de «Sobre el juego», después del editor, y dicen de qué tienda salen.
+- «Poner idiomas» y «Cambiar idiomas» en la ficha. Lo que pones a mano no lo cambia ninguna búsqueda.
+
 ## 0.5.0
 
 Idiomas de cada juego, descripciones en castellano y más formas de ordenar «Próximos».
