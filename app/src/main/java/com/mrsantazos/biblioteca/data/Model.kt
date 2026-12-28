@@ -61,8 +61,10 @@ data class Game(
     val durationCheckedAt: Long? = null,
     /** Su lugar en la lista de próximos juegos, o nulo si no está en ella. */
     val queuePosition: Int? = null,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
 ) {
-    val hasUserData get() = played || completed || rating > 0 || notes.isNotBlank() || queuePosition != null
+    val hasUserData get() = played || completed || rating > 0 || notes.isNotBlank() ||
+        queuePosition != null || favorite
 }
 
 /** Dónde buscar la carátula, de mejor a peor. */

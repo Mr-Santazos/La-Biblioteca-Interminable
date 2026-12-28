@@ -94,6 +94,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                     download = download,
                     onContinueDownload = continueDownload,
                     onQueue = library::setQueued,
+                    onFavorite = library::setFavorite,
                     bottomBar = bar,
                 )
                 HomeTab.QUEUE -> {
@@ -277,6 +278,7 @@ private class RepositoryGameActions(
     override fun setNotes(notes: String) = write { setNotes(id, notes) }
     override fun setMetacritic(score: Int?) = write { setMetacritic(id, score) }
     override fun setHidden(hidden: Boolean) = write { setHidden(id, hidden) }
+    override fun setFavorite(favorite: Boolean) = write { setFavorite(id, favorite) }
     override fun setQueued(queued: Boolean) = write { setQueued(id, queued) }
     override suspend fun findCovers(text: String) = container.covers.options(text)
 

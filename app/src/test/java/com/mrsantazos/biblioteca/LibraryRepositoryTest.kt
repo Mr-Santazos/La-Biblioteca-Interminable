@@ -69,6 +69,16 @@ class LibraryRepositoryTest {
         assertEquals(listOf("Dos"), queue())
     }
 
+    @Test fun `un favorito lo sigue siendo al unirlo y se recupera al desunir`() = runBlocking {
+        val (a, b) = listOf("Uno", "Otro").map { repository.addManual(it, Store.PHYSICAL, "PS2") }
+        repository.setFavorite(a, true)
+        repository.merge(a, b)
+        assertEquals(true, repository.currentGame(b)?.favorite)
+        repository.unmerge(repository.merges(b).first().single().id)
+        assertEquals(false, repository.currentGame(b)?.favorite)
+        assertEquals(true, repository.currentGame(a)?.favorite)
+    }
+
     @Test fun `los generos se leen por juego`() = runBlocking {
         repository.addManual("Portal 2", Store.PHYSICAL, "PS3")
         val id = all().single().game.id

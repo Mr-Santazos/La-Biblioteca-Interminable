@@ -48,6 +48,7 @@ enum class SortBy(val label: String) {
 /** Dentro de cada filtro basta con cumplir una de las opciones elegidas; hay que cumplir todos los filtros. */
 data class LibraryFilter(
     val query: String = "",
+    val onlyFavorites: Boolean = false,
     val onlyDuplicated: Boolean = false,
     val progress: Set<Progress> = emptySet(),
     val stores: Set<Store> = emptySet(),
@@ -62,7 +63,7 @@ data class LibraryFilter(
         else -> Progress.UNPLAYED
     }
 
-    val isActive get() = query.isNotBlank() || onlyDuplicated || progress.isNotEmpty() || stores.isNotEmpty() ||
+    val isActive get() = query.isNotBlank() || onlyFavorites || onlyDuplicated || progress.isNotEmpty() || stores.isNotEmpty() ||
         genres.isNotEmpty() || durations.isNotEmpty() || hidden
 
     fun apply(games: List<GameWithCopies>, genresOf: Map<Long, List<String>> = emptyMap()): List<GameWithCopies> {
@@ -74,6 +75,7 @@ data class LibraryFilter(
             val title = if (words.isEmpty()) "" else TitleNormalizer.searchable(game.title)
             // Buscar un juego por su nombre lo encuentra aunque esté oculto.
             (game.hidden == hidden || (game.hidden && words.isNotEmpty())) &&
+                (!onlyFavorites || game.favorite) &&
                 (!onlyDuplicated || item.isDuplicated) &&
                 (stores.isEmpty() || item.copies.any { it.store in stores }) &&
                 (genres.isEmpty() || genresOf[game.id].orEmpty().any { it in genres }) &&
@@ -97,6 +99,7 @@ data class LibraryState(
     val games: List<GameWithCopies> = emptyList(),
     val total: Int = 0,
     val duplicated: Int = 0,
+    val favorites: Int = 0,
     /** Jugados sin completar. */
     val halfway: Int = 0,
     val completed: Int = 0,
@@ -116,6 +119,7 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
             games = filter.apply(games, genres),
             total = visible.size,
             duplicated = visible.count { it.isDuplicated },
+            favorites = visible.count { it.game.favorite },
             halfway = visible.count { it.game.played && !it.game.completed },
             completed = visible.count { it.game.completed },
             hidden = games.size - visible.size,
@@ -126,6 +130,10 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
 
     fun setHidden(id: Long, hidden: Boolean) {
         viewModelScope.launch { repository.setHidden(id, hidden) }
+    }
+
+    fun setFavorite(id: Long, favorite: Boolean) {
+        viewModelScope.launch { repository.setFavorite(id, favorite) }
     }
 
     fun setQueued(id: Long, queued: Boolean) {

@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.3.1
+
+Juegos favoritos.
+
+- Marca un juego como favorito con el corazón de su ficha o manteniéndolo pulsado en la biblioteca.
+- Filtro «Favoritos».
+
 ## 0.3.0
 
 Próximos juegos, lista de deseos con precios y duración estimada.

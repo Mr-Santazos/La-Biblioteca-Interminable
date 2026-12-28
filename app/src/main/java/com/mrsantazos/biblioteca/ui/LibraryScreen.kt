@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -83,6 +84,7 @@ fun LibraryScreen(
     download: InfoProgress? = null,
     onContinueDownload: () -> Unit = {},
     onQueue: (id: Long, queued: Boolean) -> Unit = { _, _ -> },
+    onFavorite: (id: Long, favorite: Boolean) -> Unit = { _, _ -> },
     bottomBar: @Composable () -> Unit = {},
 ) {
     Scaffold(
@@ -119,7 +121,14 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    items(state.games, key = { it.game.id }) { GameCard(it, { hidden -> onHide(it.game.id, hidden) }, { queued -> onQueue(it.game.id, queued) }) { onOpenGame(it.game.id) } }
+                    items(state.games, key = { it.game.id }) {
+                        GameCard(
+                            it,
+                            onHide = { hidden -> onHide(it.game.id, hidden) },
+                            onQueue = { queued -> onQueue(it.game.id, queued) },
+                            onFavorite = { favorite -> onFavorite(it.game.id, favorite) },
+                        ) { onOpenGame(it.game.id) }
+                    }
                 }
             }
         }
@@ -226,6 +235,13 @@ private fun Header(
             ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary),
         )
+        if (state.favorites > 0 || filter.onlyFavorites) {
+            FilterChip(
+                selected = filter.onlyFavorites,
+                onClick = { onFilter { it.copy(onlyFavorites = !it.onlyFavorites) } },
+                label = { Text("Favoritos (${state.favorites})") },
+            )
+        }
         ChoiceChip("Estado", Progress.entries, filter.progress, { it.label }) { value ->
             onFilter { it.copy(progress = value) }
         }
@@ -295,8 +311,16 @@ private fun SortChip(selected: SortBy, onSelect: (SortBy) -> Unit) {
     }
 }
 
+internal val FavoriteColor = Color(0xFFC2185B)
+
 @Composable
-private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onQueue: (Boolean) -> Unit, onClick: () -> Unit) {
+private fun GameCard(
+    item: GameWithCopies,
+    onHide: (Boolean) -> Unit,
+    onQueue: (Boolean) -> Unit,
+    onFavorite: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     val game = item.game
     val shape = RoundedCornerShape(6.dp)
@@ -309,6 +333,10 @@ private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onQueue: (
         ),
     ) {
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (game.favorite) "Quitar de favoritos" else "Añadir a favoritos") },
+                onClick = { menu = false; onFavorite(!game.favorite) },
+            )
             val queued = game.queuePosition != null
             DropdownMenuItem(
                 text = { Text(if (queued) "Quitar de próximos" else "Añadir a próximos") },
@@ -338,11 +366,14 @@ private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onQueue: (
                     )
                 }
                 game.metacritic?.let { MetacriticBadge(it, Modifier.align(Alignment.BottomEnd).padding(6.dp)) }
+                if (game.favorite) {
+                    CoverBadge(Icons.Filled.Favorite, "Favorito", FavoriteColor, Modifier.align(Alignment.BottomStart).padding(6.dp))
+                }
                 val corner = Modifier.align(Alignment.TopEnd).padding(6.dp)
                 if (game.completed) {
-                    ProgressBadge(Icons.Filled.Check, "Completado", Color(0xFF2E7D32), corner)
+                    CoverBadge(Icons.Filled.Check, "Completado", Color(0xFF2E7D32), corner)
                 } else if (game.played) {
-                    ProgressBadge(Icons.Filled.PlayArrow, "Jugado, sin completar", Color(0xFF1565C0), corner)
+                    CoverBadge(Icons.Filled.PlayArrow, "Jugado, sin completar", Color(0xFF1565C0), corner)
                 }
             }
         }
@@ -380,7 +411,7 @@ private fun GameCard(item: GameWithCopies, onHide: (Boolean) -> Unit, onQueue: (
 }
 
 @Composable
-private fun ProgressBadge(icon: ImageVector, description: String, color: Color, modifier: Modifier) = Icon(
+private fun CoverBadge(icon: ImageVector, description: String, color: Color, modifier: Modifier) = Icon(
     icon,
     description,
     tint = Color.White,

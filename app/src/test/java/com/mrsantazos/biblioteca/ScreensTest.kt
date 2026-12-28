@@ -192,6 +192,26 @@ class ScreensTest {
         capture("filtros")
     }
 
+    @Test fun `marcar un favorito y ver solo los favoritos`() {
+        var all by mutableStateOf(games)
+        var filter by mutableStateOf(LibraryFilter())
+        show {
+            val state = LibraryState(false, filter.apply(all), total = all.size, favorites = all.count { it.game.favorite })
+            LibraryScreen(
+                state, filter, false, UpdateState.None, {}, { filter = it(filter) }, {}, { _, _ -> }, {}, {},
+                onFavorite = { id, on -> all = all.map { if (it.game.id == id) it.copy(game = it.game.copy(favorite = on)) else it } },
+                bottomBar = { HomeBar(HomeTab.LIBRARY) {} },
+            )
+        }
+        compose.onNode(hasText("Control") and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("Añadir a favoritos").performClick()
+        compose.onNodeWithContentDescription("Favorito").assertExists()
+        capture("favoritos")
+        compose.onNodeWithText("Favoritos (1)").performClick()
+        compose.onAllNodesWithText("Celeste").assertCountEquals(0)
+        compose.onNode(hasText("Control") and hasClickAction()).assertExists()
+    }
+
     @Test fun `a igual valoracion decide Metacritic`() {
         val sorted = LibraryFilter(sortBy = SortBy.RATING).apply(games).map { it.game.title }
         assertEquals(
@@ -365,6 +385,7 @@ class ScreensTest {
             override fun setNotes(notes: String) = Unit
             override fun setMetacritic(score: Int?) = Unit
             override fun setHidden(hidden: Boolean) = Unit
+            override fun setFavorite(favorite: Boolean) = Unit
             override fun setQueued(queued: Boolean) = Unit
             override fun rename(title: String) = Unit
             override fun mergeInto(other: Long) = Unit

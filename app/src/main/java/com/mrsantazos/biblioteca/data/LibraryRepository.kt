@@ -144,6 +144,8 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     suspend fun setNotes(id: Long, notes: String) = edit(id) { it.copy(notes = notes) }
 
+    suspend fun setFavorite(id: Long, favorite: Boolean) = edit(id) { it.copy(favorite = favorite) }
+
     suspend fun setHidden(id: Long, hidden: Boolean) = edit(id) { it.copy(hidden = hidden) }
 
     suspend fun setMetacritic(id: Long, score: Int?) =
@@ -178,6 +180,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         coverChosen = coverOwner(from, into).coverChosen,
         steamAppId = into.steamAppId ?: from.steamAppId,
         queuePosition = into.queuePosition ?: from.queuePosition,
+        favorite = from.favorite || into.favorite,
         played = from.played || into.played,
         completed = from.completed || into.completed,
         rating = if (into.rating > 0) into.rating else from.rating,
@@ -217,6 +220,7 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
                 coverChosen = restored { it.coverChosen },
                 steamAppId = restored { it.steamAppId },
                 queuePosition = restored { it.queuePosition },
+                favorite = restored { it.favorite },
                 played = restored { it.played },
                 completed = restored { it.completed },
                 rating = restored { it.rating },

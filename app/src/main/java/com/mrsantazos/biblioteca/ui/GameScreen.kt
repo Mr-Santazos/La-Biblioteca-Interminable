@@ -31,6 +31,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -84,6 +86,7 @@ interface GameActions {
     fun setNotes(notes: String)
     fun setMetacritic(score: Int?)
     fun setHidden(hidden: Boolean)
+    fun setFavorite(favorite: Boolean)
     fun setQueued(queued: Boolean)
     fun rename(title: String)
     fun mergeInto(other: Long)
@@ -121,6 +124,13 @@ fun GameScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
                 actions = {
+                    IconButton(onClick = { actions.setFavorite(!game.favorite) }) {
+                        if (game.favorite) {
+                            Icon(Icons.Filled.Favorite, "Quitar de favoritos", tint = MaterialTheme.colorScheme.error)
+                        } else {
+                            Icon(Icons.Filled.FavoriteBorder, "Añadir a favoritos")
+                        }
+                    }
                     var open by remember { mutableStateOf(false) }
                     IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "Más opciones") }
                     DropdownMenu(open, onDismissRequest = { open = false }) {

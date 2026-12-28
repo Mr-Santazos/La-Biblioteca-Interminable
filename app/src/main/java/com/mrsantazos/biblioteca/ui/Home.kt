@@ -2,8 +2,8 @@ package com.mrsantazos.biblioteca.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -15,7 +15,7 @@ import java.util.Locale
 enum class HomeTab(val label: String, val icon: ImageVector) {
     LIBRARY("Biblioteca", Icons.Filled.Home),
     QUEUE("Próximos", Icons.AutoMirrored.Filled.List),
-    WISHES("Deseos", Icons.Filled.Favorite),
+    WISHES("Deseos", Icons.Filled.ShoppingCart),
 }
 
 @Composable
