@@ -23,14 +23,18 @@ class CexClient(
         val id = item["id"].text
         val name = item["title"].text.trim()
         if (id.isEmpty() || name.isEmpty()) return@mapNotNull null
+        val category = item["category"].text.replace(blanks, " ").trim()
+        val console = BoxTitle.platformIn(category).ifEmpty { BoxTitle.platformIn(name) }
+        val accessory = notGame.containsMatchIn(category)
         Wish(
             source = WishSource.CEX,
             externalId = id,
-            title = BoxTitle.parse(withoutCondition(name)).title.ifEmpty { name },
+            // De un mando no se quita la consola: «Nintendo Wii Oficial Nunchuk» es su nombre.
+            title = if (accessory) name else BoxTitle.parse(withoutCondition(name)).title.ifEmpty { name },
             url = item["url"].text.ifEmpty { "$SITE/product-detail?id=$id" },
             coverUrl = item["cover"].text.takeIf { it.startsWith("https:") },
             price = cents(item["price"]),
-            platform = BoxTitle.platformIn(item["category"].text).ifEmpty { BoxTitle.platformIn(name) }.ifEmpty { null },
+            platform = listOf(console, if (accessory) "accesorio" else "").filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null },
         )
     }
 
@@ -62,8 +66,11 @@ class CexClient(
 
     companion object {
         const val SITE = "https://es.webuy.com"
+        // En la dirección de la imagen, los espacios de «Wii U Juegos» pueden ir escritos de otra forma.
+        private val blanks = Regex("(?:%20|[\\s\\u00a0_+-])+")
+        private val notGame = Regex("\\b(?:accesorios?|accessories|mandos?|controllers?|consolas?|consoles?|hardware)\\b", RegexOption.IGNORE_CASE)
         private val condition = Regex(
-            ",\\s*(?:(?:con|sin|with|without|no|\\+)\\s+[^,]+|(?:un)?boxed|mint|discounted|precintado|cartucho|[ABC])\\s*$",
+            "[,\\s]\\s*\\(?\\d+ dis(?:cos?|cs?|ks?)\\)?\\s*$|,\\s*(?:(?:con|sin|with|without|no|\\+)\\s+[^,]+|(?:un)?boxed|mint|discounted|precintado|cartucho|[ABC])\\s*$",
             RegexOption.IGNORE_CASE,
         )
 
@@ -117,14 +124,28 @@ class CexClient(
                 if (games[id]) return;
                 var box = n;
                 while (box !== root && box.parentElement !== root && ids(box.parentElement).size === 1) box = box.parentElement;
-                var img = box.matches('img') ? box : box.querySelector('img');
+                // Encima de la carátula puede ir la chapa de la garantía.
+                var imgs = box.matches('img') ? [box] : Array.from(box.querySelectorAll('img'));
+                var img = imgs.filter(image)[0] || imgs.sort(function (a, b) {
+                  return b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight;
+                })[0];
                 var path = img && picture.exec(decodeURIComponent(source(img)));
                 var query = useLinks ? new URL(n.href).searchParams : new URLSearchParams();
-                var title = '';
+                // En la tarjeta van la valoración, la categoría («Wii U Juegos»), el título y el precio.
+                var kind = /(^|\s)(juegos|videojuegos|games|software|accesorios|accessories|mandos|controllers|consolas|consoles|hardware)$/i;
+                var lines = [];
+                Array.from(box.querySelectorAll('*')).forEach(function (e) {
+                  var own = Array.from(e.childNodes).some(function (c) { return c.nodeType === 3 && c.nodeValue.trim(); });
+                  var text = own && !e.closest('script, style, button') ? words(e) : '';
+                  if (text && !/€/.test(text) && !/^[\d.,\s()]+$/.test(text)) lines.push(text);
+                });
+                var at = lines.findIndex(function (l) { return kind.test(l); });
+                var label = at >= 0 ? lines[at] : '';
+                var title = lines.slice(at + 1).filter(function (l) { return at >= 0 && l !== label; })[0] || '';
                 ['.card-title', '[class*="title" i]', '[class*="name" i]', 'h2, h3, h4, h5'].forEach(function (s) {
                   Array.from(box.querySelectorAll(s)).forEach(function (e) {
                     var text = words(e);
-                    if (!title && text && !/€/.test(text)) title = text;
+                    if (!title && text && text !== label && !/€/.test(text)) title = text;
                   });
                 });
                 title = title || query.get('title') || (img && img.alt) || (useLinks && words(n)) || '';
@@ -134,7 +155,7 @@ class CexClient(
                 var sold = /agotad|sin stock|out of stock|no disponible/i.test(text);
                 games[id] = {
                   id: id, title: title, url: useLinks ? n.href : '',
-                  category: query.get('categoryName') || (path && path[2]) || text.replace(title, ' '),
+                  category: label || query.get('categoryName') || (path && path[2]) || text.replace(title, ' '),
                   cover: img ? source(img) : '',
                   // El de venta siempre es mayor que lo que pagan por el juego.
                   price: found.length && !sold ? Math.max.apply(null, found) : null

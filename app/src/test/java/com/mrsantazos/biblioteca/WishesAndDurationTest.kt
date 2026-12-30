@@ -205,11 +205,13 @@ class WishesAndDurationTest {
             """[{"id":"711719","title":"Elden Ring (No DLC)","url":"https://es.webuy.com/product-detail?id=711719",
             "category":"Playstation4 Juegos","cover":"https://es.static.webuy.com/a.jpg","price":24},
             {"id":"SNES1","title":"Super Mario World, Con Caja","url":"","category":"Super Nintendo Juegos","cover":"","price":null},
-            {"id":"X","title":"Halo: Reach","url":"","category":"Xbox 360 Software"},{"id":"","title":"Nada"}]""",
+            {"id":"X","title":"Halo: Reach","url":"","category":"Xbox%20360 Software"},
+            {"id":"Y","title":"Assassin's Creed III (3) 2 Discos","url":"","category":"Wii U Juegos"},
+            {"id":"Z","title":"Nintendo Wii Oficial Nunchuk","url":"","category":"Wii Accesorios"},{"id":"","title":"Nada"}]""",
         )
-        assertEquals(listOf("Elden Ring", "Super Mario World", "Halo: Reach"), wishes.map { it.title })
-        assertEquals(listOf("PS4", "SNES", "Xbox 360"), wishes.map { it.platform })
-        assertEquals(listOf(2400, null, null), wishes.map { it.price })
+        assertEquals(listOf("Elden Ring", "Super Mario World", "Halo: Reach", "Assassin's Creed III", "Nintendo Wii Oficial Nunchuk"), wishes.map { it.title })
+        assertEquals(listOf("PS4", "SNES", "Xbox 360", "Wii U", "Wii · accesorio"), wishes.map { it.platform })
+        assertEquals(listOf(2400, null, null, null, null), wishes.map { it.price })
         assertEquals("https://es.webuy.com/product-detail?id=SNES1", wishes[1].url)
     }
 

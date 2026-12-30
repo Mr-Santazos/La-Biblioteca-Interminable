@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.12.1
+
+Corrige los nombres y las consolas al importar la lista de CeX.
+
+- Vuelve a importar tu lista para que se arreglen los que ya hubieras importado.
+- Los accesorios se señalan como tales.
+
 ## 0.12.0
 
 En Deseos se pueden añadir juegos a mano e importar la lista de deseos de CeX.
