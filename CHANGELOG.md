@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.12.0
+
+En Deseos se pueden añadir juegos a mano e importar la lista de deseos de CeX.
+
+- Los añadidos a mano llevan el precio de Steam, si están allí, y se quitan desde su ficha.
+- Los de CeX llevan la consola y el precio de segunda mano, y se juntan con los de las otras listas.
+- Al importar se pueden conservar los juegos importados antes, por si la lista ocupa varias páginas.
+
 ## 0.11.0
 
 Mantén pulsado un juego para seleccionar varios y ocultarlos o marcarlos a la vez.

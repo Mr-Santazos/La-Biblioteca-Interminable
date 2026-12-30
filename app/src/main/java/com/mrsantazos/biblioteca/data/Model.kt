@@ -226,7 +226,14 @@ data class KeptApart(val first: String, val second: String) {
     }
 }
 
-enum class WishSource(val label: String) { STEAM("Steam"), INSTANT_GAMING("Instant Gaming") }
+enum class WishSource(val label: String) {
+    STEAM("Steam"),
+    INSTANT_GAMING("Instant Gaming"),
+    CEX("CeX"),
+
+    /** Escritos por el usuario. Si están en Steam, llevan su precio y su dirección. */
+    MANUAL("Añadido a mano"),
+}
 
 /** Un juego de una lista de deseos, con su precio en euros. */
 @Entity(tableName = "wishes", primaryKeys = ["source", "externalId"])
@@ -241,6 +248,8 @@ data class Wish(
     /** Lo que cuesta sin rebaja, en céntimos. */
     val fullPrice: Int? = null,
     val free: Boolean = false,
+    /** La consola, en las tiendas que venden juegos físicos. */
+    val platform: String? = null,
 ) {
     val discount: Int
         get() = if (price == null || fullPrice == null || fullPrice <= price) 0 else ((fullPrice - price) * 100.0 / fullPrice).roundToInt()

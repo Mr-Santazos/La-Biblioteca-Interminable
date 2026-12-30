@@ -16,7 +16,8 @@ class WishlistSync(
     private val repository: LibraryRepository,
     private val steamSession: suspend () -> Credentials?,
     private val steamWishlist: suspend (Credentials) -> List<Wish>,
-    private val instantGamingPrices: suspend (List<Wish>) -> List<Wish>,
+    /** Las listas que solo cambia el usuario: de ellas se buscan los precios. */
+    private val prices: Map<WishSource, suspend (List<Wish>) -> List<Wish>>,
 ) {
     private val mutex = Mutex()
     private val _refreshing = MutableStateFlow(false)
@@ -25,23 +26,36 @@ class WishlistSync(
     suspend fun refresh() = mutex.withLock {
         _refreshing.value = true
         try {
-            update(WishSource.STEAM) {
-                steamWishlist(steamSession() ?: throw StoreException("Enlaza Steam en Cuentas para ver tu lista"))
+            orError(WishSource.STEAM) {
+                val session = steamSession() ?: throw StoreException("Enlaza Steam en Cuentas para ver tu lista")
+                repository.replaceWishes(WishSource.STEAM, steamWishlist(session))
             }
-            val imported = repository.currentWishes(WishSource.INSTANT_GAMING)
-            if (imported.isNotEmpty()) update(WishSource.INSTANT_GAMING) { instantGamingPrices(imported) }
+            prices.keys.forEach { updatePrices(it) }
         } finally {
             _refreshing.value = false
         }
     }
 
-    suspend fun import(wishes: List<Wish>) = mutex.withLock {
-        repository.replaceWishes(WishSource.INSTANT_GAMING, wishes)
+    /** Con [keep], se añaden a los que ya se habían importado de esa tienda. */
+    suspend fun import(source: WishSource, wishes: List<Wish>, keep: Boolean) {
+        val before = if (keep) repository.currentWishes(source) else emptyList()
+        repository.replaceWishes(source, (before + wishes).associateBy { it.externalId }.values.toList())
+    }
+
+    suspend fun add(titles: List<String>) {
+        repository.addWishes(titles)
+        updatePrices(WishSource.MANUAL)
+    }
+
+    private suspend fun updatePrices(source: WishSource) {
+        val wishes = repository.currentWishes(source)
+        val find = prices[source]
+        if (wishes.isNotEmpty() && find != null) orError(source) { repository.updateWishes(source, find(wishes)) }
     }
 
     /** Si falla, se conserva lo que había. */
-    private suspend fun update(source: WishSource, load: suspend () -> List<Wish>) = try {
-        repository.replaceWishes(source, load())
+    private suspend fun orError(source: WishSource, update: suspend () -> Unit) = try {
+        update()
     } catch (e: IOException) {
         repository.setWishError(source, readableMessage(e))
     }

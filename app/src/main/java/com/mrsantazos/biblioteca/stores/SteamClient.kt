@@ -115,7 +115,12 @@ class SteamClient(
             addQueryParameter("steamid", credentials.accountId)
         }
         val ids = parseJson(answer, "Steam")["response"]["items"].items.mapNotNull { it["appid"].text.toLongOrNull() }
-        return ids.chunked(50).flatMap { chunk ->
+        return offers(ids)
+    }
+
+    /** El título y el precio de España de unos juegos de la tienda. No hace falta sesión. */
+    suspend fun offers(ids: List<Long>): List<Wish> =
+        ids.chunked(50).flatMap { chunk ->
             val query = chunk.joinToString(",") { """{"appid":$it}""" }
             val url = "$apiUrl/IStoreBrowseService/GetItems/v1/".toHttpUrl().newBuilder().addQueryParameter(
                 "input_json",
@@ -124,7 +129,6 @@ class SteamClient(
             ).build()
             http.fetchJson(Request.Builder().url(url).build())["response"]["store_items"].items.mapNotNull(::wish)
         }
-    }
 
     private fun wish(item: JsonElement): Wish? {
         val id = item["appid"].text

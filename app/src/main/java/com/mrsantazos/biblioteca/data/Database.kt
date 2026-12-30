@@ -71,6 +71,9 @@ interface LibraryDao {
     @Query("DELETE FROM wishes WHERE source = :source")
     suspend fun deleteWishes(source: WishSource)
 
+    @Query("DELETE FROM wishes WHERE source = :source AND externalId = :externalId")
+    suspend fun deleteWish(source: WishSource, externalId: String)
+
     @Upsert suspend fun saveWishes(wishes: List<Wish>)
 
     @Query("SELECT * FROM wish_status")
@@ -220,7 +223,7 @@ interface LibraryDao {
 
 @Database(
     entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class, Barcode::class],
-    version = 9,
+    version = 10,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -230,6 +233,7 @@ interface LibraryDao {
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {

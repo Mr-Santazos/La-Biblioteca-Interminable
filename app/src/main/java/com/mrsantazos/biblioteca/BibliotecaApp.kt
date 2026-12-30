@@ -13,6 +13,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.mrsantazos.biblioteca.data.BibliotecaDatabase
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.CoverFiles
 import com.mrsantazos.biblioteca.info.DurationClient
@@ -27,6 +28,7 @@ import com.mrsantazos.biblioteca.info.userAgentFor
 import com.mrsantazos.biblioteca.scan.BarcodeClient
 import com.mrsantazos.biblioteca.stores.AmazonClient
 import com.mrsantazos.biblioteca.stores.BattleNetClient
+import com.mrsantazos.biblioteca.stores.CexClient
 import com.mrsantazos.biblioteca.stores.EaClient
 import com.mrsantazos.biblioteca.stores.EpicClient
 import com.mrsantazos.biblioteca.stores.GogClient
@@ -34,6 +36,7 @@ import com.mrsantazos.biblioteca.stores.HumbleClient
 import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import com.mrsantazos.biblioteca.stores.ItchClient
 import com.mrsantazos.biblioteca.stores.KeystoreCredentialStore
+import com.mrsantazos.biblioteca.stores.ManualWishes
 import com.mrsantazos.biblioteca.stores.NintendoClient
 import com.mrsantazos.biblioteca.stores.PlayStationClient
 import com.mrsantazos.biblioteca.stores.SteamClient
@@ -109,8 +112,19 @@ class AppContainer(private val context: Context) {
     val translator = Translator()
     val spanishDetails by lazy { SpanishDetails(repository, languages::find, translator::toSpanish) }
     val instantGaming by lazy { InstantGamingClient(browserHttp) }
+    val cex = CexClient(http)
+    private val manualWishes by lazy { ManualWishes(gameInfo::find, steam::offers) }
     val wishlist by lazy {
-        WishlistSync(repository, { storeSync.session(Store.STEAM) }, { steam.wishlist(it) }, { instantGaming.refresh(it) })
+        WishlistSync(
+            repository,
+            { storeSync.session(Store.STEAM) },
+            { steam.wishlist(it) },
+            mapOf(
+                WishSource.INSTANT_GAMING to { instantGaming.refresh(it) },
+                WishSource.CEX to { cex.refresh(it) },
+                WishSource.MANUAL to { manualWishes.refresh(it) },
+            ),
+        )
     }
     val scheduler by lazy { WorkScheduler(context) }
     val missingNotice by lazy { MissingNotice(context) }

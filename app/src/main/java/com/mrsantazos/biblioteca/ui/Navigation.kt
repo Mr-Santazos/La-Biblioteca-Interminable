@@ -39,6 +39,8 @@ import com.mrsantazos.biblioteca.data.counts
 import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.looksEnglish
 import com.mrsantazos.biblioteca.scan.ownedKey
+import com.mrsantazos.biblioteca.stores.CexClient
+import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import com.mrsantazos.biblioteca.sync.InfoProgress
 import com.mrsantazos.biblioteca.sync.MissingNotice
 import com.mrsantazos.biblioteca.sync.readableMessage
@@ -59,7 +61,8 @@ import kotlinx.serialization.Serializable
 @Serializable internal object AddRoute
 @Serializable internal object ScanRoute
 @Serializable internal object SameGamesRoute
-@Serializable internal object WishImportRoute
+@Serializable internal object WishAddRoute
+@Serializable internal data class WishImportRoute(val source: String)
 @Serializable internal data class WishRoute(val source: String, val externalId: String)
 @Serializable internal data object MissingRoute
 @Serializable internal data class GameRoute(val id: Long)
@@ -147,7 +150,8 @@ fun BibliotecaNavigation(container: AppContainer) {
                     HomeTab.WISHES -> WishTab(
                         container,
                         onOpen = { nav.navigate(WishRoute(it.best.source.name, it.best.externalId)) },
-                        onImport = { nav.navigate(WishImportRoute) },
+                        onAdd = { nav.navigate(WishAddRoute) },
+                        onImport = { nav.navigate(WishImportRoute(it.name)) },
                         bottomBar = bar,
                     )
                     HomeTab.ACCOUNTS -> {
@@ -226,15 +230,34 @@ fun BibliotecaNavigation(container: AppContainer) {
                     onRetry = { attempt++ },
                     onOpenUrl = browser::openUri,
                     onOpenGame = { nav.navigate(GameRoute(it)) },
+                    onRemove = {
+                        wished.manual?.let { writes.launch { repository.removeWish(it) } }
+                        nav.popBackStack()
+                    },
                     onBack = { nav.popBackStack() },
                 )
             }
         }
-        composable<WishImportRoute> {
+        composable<WishAddRoute> {
+            AddWishScreen(
+                onAdd = { titles ->
+                    writes.launch { container.wishlist.add(titles) }
+                    nav.popBackStack()
+                },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable<WishImportRoute> { entry ->
+            val source = WishSource.valueOf(entry.toRoute<WishImportRoute>().source)
+            val previous by remember {
+                repository.wishes.map { all -> all.count { it.source == source } }
+            }.collectAsStateWithLifecycle(0)
             WishImportScreen(
-                parse = container.instantGaming::parse,
-                onImport = { wishes ->
-                    writes.launch { container.wishlist.import(wishes) }
+                title = source.label,
+                web = remember { wishWeb(container, source) },
+                previous = previous,
+                onImport = { wishes, keep ->
+                    writes.launch { container.wishlist.import(source, wishes, keep) }
                     nav.popBackStack()
                 },
                 onBack = { nav.popBackStack() },
@@ -362,6 +385,24 @@ fun BibliotecaNavigation(container: AppContainer) {
     }
 }
 
+private fun wishWeb(container: AppContainer, source: WishSource) = if (source == WishSource.CEX) {
+    WishWeb(
+        startUrl = CexClient.SITE,
+        listUrl = null,
+        help = "Inicia sesión y abre tu lista de deseos desde el menú de tu cuenta. Baja hasta el final y pulsa «Importar».",
+        script = CexClient.READ_SCRIPT,
+        parse = container.cex::parse,
+    )
+} else {
+    WishWeb(
+        startUrl = InstantGamingClient.WISHLIST_URL,
+        listUrl = InstantGamingClient.WISHLIST_URL,
+        help = "Inicia sesión y abre tu lista de deseos. Cuando la veas, pulsa «Importar».",
+        script = InstantGamingClient.READ_SCRIPT,
+        parse = container.instantGaming::parse,
+    )
+}
+
 private fun wishedGames(repository: LibraryRepository): Flow<List<WishedGame>> =
     combine(repository.wishes, repository.games, WishedGame::group).flowOn(Dispatchers.Default)
 
@@ -414,7 +455,7 @@ private fun wishDetails(container: AppContainer, wished: WishedGame, attempt: In
 }
 
 @Composable
-private fun WishTab(container: AppContainer, onOpen: (WishedGame) -> Unit, onImport: () -> Unit, bottomBar: @Composable () -> Unit) {
+private fun WishTab(container: AppContainer, onOpen: (WishedGame) -> Unit, onAdd: () -> Unit, onImport: (WishSource) -> Unit, bottomBar: @Composable () -> Unit) {
     val repository = container.repository
     val games by remember { wishedGames(repository) }.collectAsStateWithLifecycle(emptyList())
     val status by repository.wishStatus.collectAsStateWithLifecycle(null)
@@ -423,7 +464,7 @@ private fun WishTab(container: AppContainer, onOpen: (WishedGame) -> Unit, onImp
     // La primera vez se trae sola. Después, con la sincronización diaria o a mano.
     val never = status?.none { it.source == WishSource.STEAM } == true
     LaunchedEffect(never) { if (never) refresh() }
-    WishScreen(games, status.orEmpty(), refreshing, refresh, onImport, onOpen, bottomBar)
+    WishScreen(games, status.orEmpty(), refreshing, refresh, onAdd, onImport, onOpen, bottomBar)
 }
 
 private class RepositoryGameActions(

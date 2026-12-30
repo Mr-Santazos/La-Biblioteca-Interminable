@@ -76,6 +76,8 @@ class MigrationTest {
 
     @Test fun `actualizar desde la 0_4_4 conserva los datos`() = check(6)
 
+    @Test fun `actualizar desde la 0_11_0 conserva los datos`() = check(9)
+
     @Test fun `actualizar desde la 0_5_0 conserva los datos`() = check(7)
 
     @Test fun `actualizar desde la 0_9_1 conserva los datos`() = check(8)

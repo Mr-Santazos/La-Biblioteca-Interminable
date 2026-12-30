@@ -15,15 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,18 +47,21 @@ import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.WishStatus
+import com.mrsantazos.biblioteca.stores.ManualWishes
 
 /**
  * Un juego deseado, con lo que cuesta en cada tienda en la que está apuntado, de más barato a más caro.
  *
+ * @property manual el deseo escrito a mano, si lo hay. Solo está entre las ofertas si aporta algo.
  * @property owned el juego de la biblioteca, si ya se tiene.
  */
-data class WishedGame(val title: String, val offers: List<Wish>, val owned: GameWithCopies?) {
+data class WishedGame(val title: String, val offers: List<Wish>, val owned: GameWithCopies?, val manual: Wish? = null) {
     val best get() = offers.first()
 
     /** La edición de una oferta, si no es la del título. */
     fun edition(offer: Wish) = name(offer).takeIf { TitleNormalizer.normalize(it) != TitleNormalizer.normalize(title) }
-    val steamAppId get() = offers.find { it.source == WishSource.STEAM }?.externalId?.toLongOrNull()
+    val steamAppId
+        get() = offers.find { it.source == WishSource.STEAM }?.externalId?.toLongOrNull() ?: manual?.let(ManualWishes::steamAppId)
 
     /** Para enseñar su carátula como las de la biblioteca. */
     val asGame
@@ -73,12 +82,22 @@ data class WishedGame(val title: String, val offers: List<Wish>, val owned: Game
             // Cada tienda escribe el título a su manera, y puede tener apuntada otra edición.
             return wishes.groupBy { TitleNormalizer.core(name(it)) }.map { (key, offers) ->
                 val title = offers.map(::name).minWith(compareBy({ TitleNormalizer.normalize(it).length }, { offers.indexOfFirst { o -> name(o) == it } }))
-                val game = WishedGame(title, offers.sortedBy(::cost), null)
+                val manual = offers.find { it.source == WishSource.MANUAL }
+                // Su precio es el de Steam: no se repite.
+                val shops = offers - setOfNotNull(manual)
+                val extra = manual?.takeIf { shops.isEmpty() || it.url.isNotEmpty() && shops.none { shop -> shop.source == WishSource.STEAM } }
+                val game = WishedGame(title, (shops + listOfNotNull(extra)).sortedBy(::cost), null, manual)
                 game.copy(owned = byTitle[key] ?: game.steamAppId?.let { byAppId[it] })
             }
         }
 
         internal fun name(wish: Wish) = TitleNormalizer.withoutShop(wish.title)
+
+        /** Dónde se vende, y para qué consola si es un juego físico. */
+        internal fun shop(wish: Wish) = listOfNotNull(
+            if (wish.source == WishSource.MANUAL && wish.url.isNotEmpty()) WishSource.STEAM.label else wish.source.label,
+            wish.platform,
+        ).joinToString(" · ")
 
         internal fun cost(wish: Wish) = if (wish.free) 0 else wish.price ?: Int.MAX_VALUE
     }
@@ -105,7 +124,8 @@ fun WishScreen(
     status: List<WishStatus>,
     refreshing: Boolean,
     onRefresh: () -> Unit,
-    onImport: () -> Unit,
+    onAdd: () -> Unit,
+    onImport: (WishSource) -> Unit,
     onOpen: (WishedGame) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
@@ -121,6 +141,8 @@ fun WishScreen(
             },
         )
     }
+    val list = rememberLazyListState()
+    val atTop by remember { derivedStateOf { !list.canScrollBackward } }
     NeonScaffold(
         topBar = {
             NeonTopBar("Lista de deseos") {
@@ -130,18 +152,34 @@ fun WishScreen(
             }
         },
         bottomBar = bottomBar,
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onAdd,
+                expanded = atTop,
+                icon = { Icon(Icons.Filled.Add, "Añadir a mano") },
+                text = { Text("Añadir a mano") },
+            )
+        },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
+                state = list,
+                // Abajo queda sitio para el botón de añadir.
+                contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WishSource.entries.forEach { source -> SourceLine(source, status.find { it.source == source }) }
-                        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
-                            Text("Importar la lista de Instant Gaming")
+                        WishSource.entries.forEach { source ->
+                            val current = status.find { it.source == source }
+                            if (source != WishSource.MANUAL || current?.error != null) SourceLine(source, current)
+                        }
+                        Text("Importar mi lista de:", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(WishSource.INSTANT_GAMING, WishSource.CEX).forEach { source ->
+                                OutlinedButton(onClick = { onImport(source) }, modifier = Modifier.weight(1f)) { Text(source.label) }
+                            }
                         }
                         if (games.isNotEmpty()) {
                             Row(
@@ -182,7 +220,7 @@ private fun SourceLine(source: WishSource, status: WishStatus?) {
         DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
     }
     Text(
-        "${source.label}: " + (status?.error ?: updated?.let { "precios de $it".lowercase() } ?: "sin importar"),
+        "${if (source == WishSource.MANUAL) "Añadidos a mano" else source.label}: " + (status?.error ?: updated?.let { "precios de $it".lowercase() } ?: "sin importar"),
         style = MaterialTheme.typography.bodySmall,
         color = if (status?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -218,7 +256,7 @@ internal fun OfferRow(offer: Wish, edition: String?, modifier: Modifier = Modifi
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                offer.source.label,
+                WishedGame.shop(offer),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

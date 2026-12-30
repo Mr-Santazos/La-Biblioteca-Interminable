@@ -180,6 +180,24 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.save(WishStatus(source, System.currentTimeMillis()))
     }
 
+    /** Guarda los precios nuevos, sin recuperar lo que se haya quitado de la lista mientras se buscaban. */
+    suspend fun updateWishes(source: WishSource, wishes: List<Wish>) = db.withTransaction {
+        val current = dao.wishes(source).mapTo(HashSet()) { it.externalId }
+        dao.saveWishes(wishes.filter { it.externalId in current })
+        dao.save(WishStatus(source, System.currentTimeMillis()))
+    }
+
+    /** Añade a la lista escrita a mano los que no estuvieran ya. */
+    suspend fun addWishes(titles: List<String>) = db.withTransaction {
+        val current = dao.wishes(WishSource.MANUAL).mapTo(HashSet()) { it.externalId }
+        dao.saveWishes(
+            titles.map { Wish(WishSource.MANUAL, TitleNormalizer.normalize(it), it, url = "") }
+                .distinctBy { it.externalId }.filter { it.externalId !in current },
+        )
+    }
+
+    suspend fun removeWish(wish: Wish) = dao.deleteWish(wish.source, wish.externalId)
+
     suspend fun setWishError(source: WishSource, error: String) =
         dao.save((dao.wishStatus(source) ?: WishStatus(source)).copy(error = error))
 

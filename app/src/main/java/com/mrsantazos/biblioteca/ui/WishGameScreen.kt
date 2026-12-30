@@ -55,6 +55,7 @@ fun WishGameScreen(
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenGame: (Long) -> Unit,
+    onRemove: () -> Unit,
     onBack: () -> Unit,
 ) {
     NeonScaffold(
@@ -112,14 +113,20 @@ fun WishGameScreen(
                     OfferRow(
                         offer,
                         game.edition(offer),
-                        Modifier.clickable(onClickLabel = "Abrir la tienda") { onOpenUrl(offer.url) }.padding(vertical = 14.dp),
+                        Modifier.clickable(offer.url.isNotEmpty(), onClickLabel = "Abrir la tienda") { onOpenUrl(offer.url) }
+                            .padding(vertical = 14.dp),
                     )
                 }
-                Text(
-                    "Pulsa un precio para abrir la tienda.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (game.offers.any { it.url.isNotEmpty() }) {
+                    Text(
+                        "Pulsa un precio para abrir la tienda.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (game.manual != null) {
+                    TextButton(onClick = onRemove) { Text("Quitar de los añadidos a mano") }
+                }
             }
             details.duration?.let { DurationSection(it.main, it.extra, it.full) }
             val languages = @Composable { LanguageSection(details.languages) }

@@ -16,8 +16,10 @@ import com.mrsantazos.biblioteca.info.GameLookup
 import com.mrsantazos.biblioteca.info.LanguageClient
 import com.mrsantazos.biblioteca.info.SourceHealth
 import com.mrsantazos.biblioteca.info.SpanishDetails
+import com.mrsantazos.biblioteca.stores.CexClient
 import com.mrsantazos.biblioteca.stores.Credentials
 import com.mrsantazos.biblioteca.stores.InstantGamingClient
+import com.mrsantazos.biblioteca.stores.ManualWishes
 import com.mrsantazos.biblioteca.stores.SteamClient
 import com.mrsantazos.biblioteca.stores.StoreException
 import com.mrsantazos.biblioteca.sync.WishlistSync
@@ -182,13 +184,69 @@ class WishesAndDurationTest {
         val saved = Wish(WishSource.STEAM, "1", "Hades", "https://x", price = 612)
         repository.replaceWishes(WishSource.STEAM, listOf(saved))
         val imported = Wish(WishSource.INSTANT_GAMING, "9", "Okami", "https://y", price = 500)
-        val sync = WishlistSync(repository, { null }, { emptyList() }, { all -> all.map { it.copy(price = 400) } })
-        sync.import(listOf(imported))
+        val sync = WishlistSync(repository, { null }, { emptyList() }, mapOf(WishSource.INSTANT_GAMING to { all -> all.map { it.copy(price = 400) } }))
+        sync.import(WishSource.INSTANT_GAMING, listOf(imported), keep = false)
         sync.refresh()
         assertEquals(setOf(saved, imported.copy(price = 400)), repository.wishes.first().toSet())
         val status = repository.wishStatus.first().associateBy { it.source }
         assertEquals("Enlaza Steam en Cuentas para ver tu lista", status[WishSource.STEAM]?.error)
         assertNull(status[WishSource.INSTANT_GAMING]?.error)
         assertEquals(false, sync.refreshing.value)
+
+        val more = Wish(WishSource.INSTANT_GAMING, "10", "Hades", "https://z")
+        sync.import(WishSource.INSTANT_GAMING, listOf(more), keep = true)
+        assertEquals(setOf("9", "10"), repository.currentWishes(WishSource.INSTANT_GAMING).map { it.externalId }.toSet())
+        sync.import(WishSource.INSTANT_GAMING, listOf(more), keep = false)
+        assertEquals(listOf(more), repository.currentWishes(WishSource.INSTANT_GAMING))
+    }
+
+    @Test fun `la lista de CeX separa el titulo de la consola`() {
+        val wishes = CexClient(http, url).parse(
+            """[{"id":"711719","title":"Elden Ring (No DLC)","url":"https://es.webuy.com/product-detail?id=711719",
+            "category":"Playstation4 Juegos","cover":"https://es.static.webuy.com/a.jpg","price":24},
+            {"id":"SNES1","title":"Super Mario World, Con Caja","url":"","category":"Super Nintendo Juegos","cover":"","price":null},
+            {"id":"X","title":"Halo: Reach","url":"","category":"Xbox 360 Software"},{"id":"","title":"Nada"}]""",
+        )
+        assertEquals(listOf("Elden Ring", "Super Mario World", "Halo: Reach"), wishes.map { it.title })
+        assertEquals(listOf("PS4", "SNES", "Xbox 360"), wishes.map { it.platform })
+        assertEquals(listOf(2400, null, null), wishes.map { it.price })
+        assertEquals("https://es.webuy.com/product-detail?id=SNES1", wishes[1].url)
+    }
+
+    @Test fun `los precios de CeX se piden uno a uno y se para si no deja`() = runBlocking {
+        fun box(price: String, out: Int) = ok("""{"response":{"ack":"Success","data":{"boxDetails":[{"sellPrice":$price,"outOfStock":$out}]}}}""")
+        answer = { request ->
+            when (request.url.encodedPath) {
+                "/v3/boxes/A/detail" -> box("18.5", 0)
+                "/v3/boxes/B/detail" -> box("30", 1)
+                else -> MockResponse(code = 404)
+            }
+        }
+        val wishes = listOf("A", "B", "C").map { Wish(WishSource.CEX, it, it, "", price = 100) }
+        assertEquals(listOf(1850, null, 100), CexClient(http, url) {}.refresh(wishes).map { it.price })
+        requests.clear()
+        answer = { MockResponse(code = 403) }
+        assertThrows(StoreException::class.java) { runBlocking { CexClient(http, url) {}.refresh(wishes) } }
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun `los deseos a mano toman el precio de Steam y se pueden quitar`() = runBlocking {
+        var searches = 0
+        val manual = ManualWishes(
+            { title, _ -> searches++; if (title == "Balatro") FoundInfo(7, coverUrl = "c") else null },
+            { ids -> ids.map { Wish(WishSource.STEAM, "$it", "Balatro", "https://store.steampowered.com/app/$it", "https://c", 1399, 1399) } },
+        )
+        val sync = WishlistSync(repository, { null }, { emptyList() }, mapOf(WishSource.MANUAL to manual::refresh))
+        sync.add(listOf("Balatro", "Bloodborne", "BALATRO"))
+        val (balatro, bloodborne) = repository.currentWishes(WishSource.MANUAL).sortedBy { it.title }
+        assertEquals(1399, balatro.price)
+        assertEquals("Balatro", balatro.title)
+        assertEquals("", bloodborne.url)
+        assertEquals(2, searches)
+        sync.add(listOf("Balatro"))
+        assertEquals(3, searches) // Solo se vuelve a buscar el que no estaba en Steam.
+        repository.removeWish(bloodborne)
+        repository.updateWishes(WishSource.MANUAL, listOf(balatro, bloodborne))
+        assertEquals(listOf("Balatro"), repository.currentWishes(WishSource.MANUAL).map { it.title })
     }
 }

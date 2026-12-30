@@ -163,7 +163,7 @@ fun LibraryScreen(
                     onClick = onAdd,
                     // Al bajar se encoge para no tapar las carátulas.
                     expanded = atTop,
-                    icon = { Icon(Icons.Filled.Add, if (atTop) null else "Añadir juego") },
+                    icon = { Icon(Icons.Filled.Add, "Añadir juego") },
                     text = { Text("Añadir juego") },
                 )
             }

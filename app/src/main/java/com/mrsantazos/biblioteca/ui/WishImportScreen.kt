@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,45 +29,69 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mrsantazos.biblioteca.data.Wish
-import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import kotlinx.serialization.json.Json
 
-/** La web de Instant Gaming: el usuario entra, ve su lista y la importa. */
+/**
+ * Cómo se lee la lista de deseos en la web de una tienda.
+ *
+ * @property listUrl la página de la lista, si se conoce.
+ */
+class WishWeb(
+    val startUrl: String,
+    val listUrl: String?,
+    val help: String,
+    val script: String,
+    val parse: (String) -> List<Wish>,
+)
+
+/** La web de una tienda: el usuario entra, ve su lista y la importa. */
 @Composable
-fun WishImportScreen(parse: (String) -> List<Wish>, onImport: (List<Wish>) -> Unit, onBack: () -> Unit) {
+fun WishImportScreen(
+    title: String,
+    web: WishWeb,
+    previous: Int,
+    onImport: (wishes: List<Wish>, keep: Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
     var windows by remember { mutableStateOf<WebWindows?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<Wish>?>(null) }
     BackHandler(canGoBack) { windows?.goBack() }
     NeonScaffold(
         topBar = {
-            NeonTopBar("Instant Gaming", onBack) {
-                TextButton(onClick = { windows?.open(InstantGamingClient.WISHLIST_URL) }) { Text("Ir a mi lista") }
+            NeonTopBar(title, onBack) {
+                web.listUrl?.let { url -> TextButton(onClick = { windows?.open(url) }) { Text("Ir a mi lista") } }
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding).imePadding().fillMaxSize()) {
             Text(
-                "Inicia sesión y abre tu lista de deseos. Cuando la veas, pulsa «Importar».",
+                web.help,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            WishWebView(Modifier.weight(1f).fillMaxWidth(), { canGoBack = it }) { windows = it }
+            WishWebView(web.startUrl, Modifier.weight(1f).fillMaxWidth(), { canGoBack = it }) { windows = it }
             Button(
                 onClick = {
-                    windows?.main?.evaluateJavascript(InstantGamingClient.READ_SCRIPT) { quoted ->
-                        found = runCatching { parse(Json.decodeFromString<String>(quoted)) }.getOrDefault(emptyList())
+                    windows?.main?.evaluateJavascript(web.script) { quoted ->
+                        found = runCatching { web.parse(Json.decodeFromString<String>(quoted)) }.getOrDefault(emptyList())
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             ) { Text("Importar") }
         }
     }
-    found?.let { wishes -> ImportDialog(wishes, onImport) { found = null } }
+    found?.let { wishes -> ImportDialog(wishes, previous, onImport) { found = null } }
 }
 
 /** Enseña lo que se ha leído para poder quitar lo que sobre: la página puede llevar también recomendaciones. */
 @Composable
-internal fun ImportDialog(wishes: List<Wish>, onImport: (List<Wish>) -> Unit, onDismiss: () -> Unit) {
+internal fun ImportDialog(
+    wishes: List<Wish>,
+    previous: Int,
+    onImport: (wishes: List<Wish>, keep: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var keep by remember(wishes) { mutableStateOf(false) }
     var skipped by remember(wishes) { mutableStateOf(emptySet<Wish>()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -76,17 +101,15 @@ internal fun ImportDialog(wishes: List<Wish>, onImport: (List<Wish>) -> Unit, on
                 Text("Comprueba que has iniciado sesión y que en la página se ve tu lista de deseos.")
             } else {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-                    Text("Sustituyen a los que importaste antes. Desmarca los que no sean de tu lista.")
+                    Text("Desmarca los que no sean de tu lista.")
+                    if (previous > 0) {
+                        CheckRow("Conservar también los $previous que importaste antes", keep) { keep = it }
+                        HorizontalDivider()
+                    }
                     wishes.forEach { wish ->
                         val checked = wish !in skipped
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                                .toggleable(checked) { skipped = if (it) skipped - wish else skipped + wish },
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked, onCheckedChange = null)
-                            Text(listOfNotNull(wish.title, wish.price?.let(::formatPrice)).joinToString(" · "))
+                        CheckRow(listOfNotNull(wish.title, wish.platform, wish.price?.let(::formatPrice)).joinToString(" · "), checked) {
+                            skipped = if (it) skipped - wish else skipped + wish
                         }
                     }
                 }
@@ -94,18 +117,28 @@ internal fun ImportDialog(wishes: List<Wish>, onImport: (List<Wish>) -> Unit, on
         },
         confirmButton = {
             val chosen = wishes - skipped
-            if (chosen.isNotEmpty()) TextButton(onClick = { onImport(chosen) }) { Text("Importar ${chosen.size}") }
+            if (chosen.isNotEmpty()) TextButton(onClick = { onImport(chosen, keep) }) { Text("Importar ${chosen.size}") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(if (wishes.isEmpty()) "Cerrar" else "Cancelar") } },
     )
 }
 
 @Composable
-private fun WishWebView(modifier: Modifier, onHistory: (Boolean) -> Unit, onReady: (WebWindows) -> Unit) = AndroidView(
+private fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(checked, onValueChange = onChange).padding(vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Checkbox(checked, onCheckedChange = null)
+    Text(text)
+}
+
+@Composable
+private fun WishWebView(startUrl: String, modifier: Modifier, onHistory: (Boolean) -> Unit, onReady: (WebWindows) -> Unit) = AndroidView(
     modifier = modifier,
     factory = { context ->
         WebWindows(context, onHistory).also {
-            it.open(InstantGamingClient.WISHLIST_URL)
+            it.open(startUrl)
             onReady(it)
         }
     },

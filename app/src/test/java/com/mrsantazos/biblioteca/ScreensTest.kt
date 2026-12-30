@@ -74,6 +74,7 @@ import com.mrsantazos.biblioteca.sync.InfoWork
 import com.mrsantazos.biblioteca.sync.MissingNotice
 import com.mrsantazos.biblioteca.ui.AccountsScreen
 import com.mrsantazos.biblioteca.ui.AddGameScreen
+import com.mrsantazos.biblioteca.ui.AddWishScreen
 import com.mrsantazos.biblioteca.ui.BibliotecaTheme
 import com.mrsantazos.biblioteca.ui.CoverPicker
 import com.mrsantazos.biblioteca.ui.DurationRange
@@ -534,7 +535,7 @@ class ScreensTest {
             WishScreen(
                 wished,
                 listOf(WishStatus(WishSource.STEAM, now), WishStatus(WishSource.INSTANT_GAMING, now, "Sin conexión con www.instant-gaming.com")),
-                false, {}, {}, { opened = it.title },
+                false, {}, {}, {}, { opened = it.title },
             ) { HomeBar(HomeTab.WISHES) {} }
         }
         compose.onNode(hasText("Ya lo tienes en Steam, Epic, Físico · Switch")).assertExists()
@@ -552,6 +553,51 @@ class ScreensTest {
         compose.onNodeWithText("Hollow Knight: Silksong").assertDoesNotExist()
     }
 
+    @Test fun `deseos a mano y de CeX`() {
+        val wished = WishedGame.group(
+            listOf(
+                Wish(WishSource.STEAM, "3", "Hades", "https://steam", price = 2450),
+                Wish(WishSource.CEX, "711", "Hades", "https://cex/711", price = 1800, platform = "PS4"),
+                Wish(WishSource.CEX, "045", "Hades", "https://cex/045", price = 2200, platform = "Switch"),
+                Wish(WishSource.MANUAL, "hades", "Hades", "https://store.steampowered.com/app/3", price = 2450),
+                Wish(WishSource.MANUAL, "balatro", "Balatro", "https://store.steampowered.com/app/2379780", price = 1399),
+                Wish(WishSource.MANUAL, "bloodborne", "Bloodborne", ""),
+            ),
+            emptyList(),
+        ).associateBy { it.title }
+        assertEquals(listOf("CeX · PS4", "CeX · Switch", "Steam"), wished["Hades"]!!.offers.map(WishedGame::shop))
+        assertEquals(2379780L, wished["Balatro"]!!.steamAppId)
+        assertEquals("hades", wished["Hades"]!!.manual?.externalId)
+        val importing = mutableListOf<WishSource>()
+        var detail by mutableStateOf(false)
+        var removed = false
+        show {
+            if (detail) {
+                WishGameScreen(wished["Bloodborne"]!!, WishDetails(), {}, {}, {}, { removed = true }, {})
+            } else {
+                WishScreen(wished.values.toList(), emptyList(), false, {}, { detail = true }, { importing += it }, {}) { HomeBar(HomeTab.WISHES) {} }
+            }
+        }
+        compose.onNodeWithText("Añadidos a mano", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Instant Gaming").performClick()
+        compose.onNode(hasText("CeX") and hasClickAction()).performClick()
+        assertEquals(listOf(WishSource.INSTANT_GAMING, WishSource.CEX), importing)
+        capture("deseos-cex")
+        compose.onNode(hasContentDescription("Añadir a mano")).performClick()
+        compose.onNodeWithText("Pulsa un precio para abrir la tienda.").assertDoesNotExist()
+        compose.onNodeWithText("Quitar de los añadidos a mano").performClick()
+        assertEquals(true, removed)
+    }
+
+    @Test fun `escribir los juegos deseados`() {
+        var added = emptyList<String>()
+        show { AddWishScreen({ added = it }) {} }
+        compose.onNode(hasText("Título")).performTextInput("Balatro\n\n Bloodborne ")
+        capture("deseo-a-mano")
+        compose.onNodeWithText("Añadir 2 juegos").performClick()
+        assertEquals(listOf("Balatro", "Bloodborne"), added)
+    }
+
     @Test fun `la ficha de un juego deseado`() {
         val wishes = listOf(
             Wish(WishSource.STEAM, "3", "Hades", "https://steam", price = 612, fullPrice = 2450),
@@ -560,7 +606,7 @@ class ScreensTest {
         val hades = WishedGame.group(wishes, games).single()
         var details by mutableStateOf(WishDetails(loading = true))
         val done = mutableListOf<String>()
-        show { WishGameScreen(hades, details, { done += "otra vez" }, { done += it }, { done += "ficha $it" }, {}) }
+        show { WishGameScreen(hades, details, { done += "otra vez" }, { done += it }, { done += "ficha $it" }, {}, {}) }
         compose.onNodeWithText("Buscando información…").assertExists()
         details = WishDetails(error = "Sin conexión")
         compose.onNodeWithText("Reintentar").performScrollTo().performClick()
@@ -578,12 +624,15 @@ class ScreensTest {
             Wish(WishSource.INSTANT_GAMING, "50", "FC 27", "", price = 4000),
             Wish(WishSource.INSTANT_GAMING, "9", "Elden Ring", "", price = 3249),
         )
-        show { ImportDialog(wishes, { imported = it }) {} }
+        var kept = false
+        show { ImportDialog(wishes, 3, { chosen, keep -> imported = chosen; kept = keep }) {} }
         compose.onNodeWithText("Elden Ring · 32,49 €").assertExists()
         compose.onNodeWithText("FC 27 · 40,00 €").performClick()
+        compose.onNodeWithText("Conservar también los 3 que importaste antes").performClick()
         captureDialog("importar")
         compose.onNodeWithText("Importar 1").performClick()
         assertEquals(listOf("Elden Ring"), imported.map { it.title })
+        assertEquals(true, kept)
     }
 
     @Test fun `distingue lo jugado sin completar`() {
