@@ -164,5 +164,61 @@ class CexClient(
               return JSON.stringify(Object.values(games));
             })()
         """.trimIndent()
+
+        /** Pulsa el botón de la página siguiente. Devuelve si lo ha encontrado. */
+        val NEXT_SCRIPT = """
+            (function () {
+              var buttons = Array.from(document.querySelectorAll('a, button, [role="button"], li')).filter(function (e) {
+                return e.getClientRects().length && !e.disabled && e.getAttribute('aria-disabled') !== 'true' &&
+                  !(e.matches('li') && e.querySelector('a, button')) && !e.closest('.disabled, header, nav[class*="menu" i], ' +
+                    '[class*="carousel" i], [class*="swiper" i], [class*="slick" i], [class*="slider" i]');
+              });
+              function text(e) { return e.textContent.trim(); }
+              function named(pattern) {
+                return buttons.filter(function (e) {
+                  return pattern.test(text(e)) || pattern.test((e.getAttribute('aria-label') || e.title || '').trim());
+                })[0];
+              }
+              function paging(e) { return e.closest('[class*="pagin" i], [class*="pager" i], [aria-label*="pagin" i]'); }
+              function following() {
+                var numbers = buttons.filter(function (e) { return paging(e) && /^\d+$/.test(text(e)); });
+                var current = Array.from(document.querySelectorAll('[aria-current], .active, .selected, [class*="current" i]'))
+                  .filter(function (e) { return paging(e) && /^\d+$/.test(text(e)); })[0];
+                return current && numbers.filter(function (e) { return +text(e) === +text(current) + 1; })[0];
+              }
+              // Los números seguidos («1 2 3 … 13») y, a la derecha del último, la flecha, que no lleva texto.
+              function arrow() {
+                var numbers = Array.from(document.querySelectorAll('body *')).filter(function (e) {
+                  return !e.children.length && /^\d+$/.test(text(e)) && e.getClientRects().length && !e.closest('header');
+                });
+                var row = null;
+                numbers.some(function (n) {
+                  for (var box = n.parentElement; box && box !== document.body; box = box.parentElement) {
+                    if (!/^[\d\s.…‹›<>«»]+$/.test(box.textContent)) break;
+                    var inside = numbers.filter(function (o) { return box.contains(o); }).map(function (o) { return +text(o); });
+                    if (inside.some(function (v, i) { return inside[i + 1] === v + 1; })) row = box;
+                  }
+                  return row;
+                });
+                if (!row) return null;
+                var last = numbers.filter(function (n) { return row.contains(n); }).pop(), place = last.getBoundingClientRect();
+                return Array.from(row.querySelectorAll('*')).filter(function (e) {
+                  var r = e.getBoundingClientRect(), middle = (r.top + r.bottom) / 2;
+                  return r.width && r.left >= place.right - 1 && middle > place.top && middle < place.bottom &&
+                    !e.disabled && e.getAttribute('aria-disabled') !== 'true' && !e.closest('.disabled');
+                })[0];
+              }
+              var next = arrow() || named(/^[›>→]$/) || named(/^(p[áa]gina )?siguiente( p[áa]gina)?$/i) ||
+                named(/^(go to )?next( page)?$/i) || following() ||
+                buttons.filter(function (e) { return paging(e) && /(^|[\s_-])next/i.test(String(e.className)); })[0] ||
+                named(/^(cargar|mostrar) m[áa]s$/i);
+              if (next) {
+                // Si es un dibujo, se pulsa el botón que lo contiene. Un «svg» no tiene «click()».
+                next = next.closest('a, button, [role="button"]') || next;
+                next.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+              }
+              return String(!!next);
+            })()
+        """.trimIndent()
     }
 }

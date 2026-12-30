@@ -50,7 +50,9 @@ class WishlistSync(
     private suspend fun updatePrices(source: WishSource) {
         val wishes = repository.currentWishes(source)
         val find = prices[source]
-        if (wishes.isNotEmpty() && find != null) orError(source) { repository.updateWishes(source, find(wishes)) }
+        if (wishes.isEmpty() || find == null) return
+        // Una lista larga puede no caber en el tiempo que deja Android: se guarda por tandas y en otro orden cada vez.
+        orError(source) { wishes.shuffled().chunked(25).forEach { repository.updateWishes(source, find(it)) } }
     }
 
     /** Si falla, se conserva lo que había. */

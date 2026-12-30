@@ -40,8 +40,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val container = (applicationContext as BibliotecaApp).container
         container.storeSync.syncAll()
         container.repository.mergeSameGames()
-        container.wishlist.refresh()
         WorkScheduler(applicationContext).fetchInfo()
+        container.wishlist.refresh()
         return Result.success()
     }
 }

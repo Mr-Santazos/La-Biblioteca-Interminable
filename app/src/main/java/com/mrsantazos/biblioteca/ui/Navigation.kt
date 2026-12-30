@@ -389,8 +389,9 @@ private fun wishWeb(container: AppContainer, source: WishSource) = if (source ==
     WishWeb(
         startUrl = CexClient.SITE,
         listUrl = null,
-        help = "Inicia sesión y abre tu lista de deseos desde el menú de tu cuenta. Baja hasta el final y pulsa «Importar».",
+        help = "Inicia sesión y abre tu lista de deseos desde el menú de tu cuenta. En su primera página, pulsa «Importar»: las demás se leen solas.",
         script = CexClient.READ_SCRIPT,
+        nextScript = CexClient.NEXT_SCRIPT,
         parse = container.cex::parse,
     )
 } else {
@@ -399,6 +400,7 @@ private fun wishWeb(container: AppContainer, source: WishSource) = if (source ==
         listUrl = InstantGamingClient.WISHLIST_URL,
         help = "Inicia sesión y abre tu lista de deseos. Cuando la veas, pulsa «Importar».",
         script = InstantGamingClient.READ_SCRIPT,
+        nextScript = null,
         parse = container.instantGaming::parse,
     )
 }

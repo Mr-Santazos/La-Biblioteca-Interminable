@@ -22,6 +22,7 @@ import com.mrsantazos.biblioteca.stores.InstantGamingClient
 import com.mrsantazos.biblioteca.stores.ManualWishes
 import com.mrsantazos.biblioteca.stores.SteamClient
 import com.mrsantazos.biblioteca.stores.StoreException
+import com.mrsantazos.biblioteca.stores.readPages
 import com.mrsantazos.biblioteca.sync.WishlistSync
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -213,6 +214,26 @@ class WishesAndDurationTest {
         assertEquals(listOf("PS4", "SNES", "Xbox 360", "Wii U", "Wii · accesorio"), wishes.map { it.platform })
         assertEquals(listOf(2400, null, null, null, null), wishes.map { it.price })
         assertEquals("https://es.webuy.com/product-detail?id=SNES1", wishes[1].url)
+    }
+
+    @Test fun `la lista de CeX se lee pagina a pagina`() = runBlocking {
+        fun page(vararg ids: String) = ids.map { Wish(WishSource.CEX, it, it, "") }
+        val pages = listOf(page("1", "2"), page("3", "4"), page("4", "5"))
+        var open = 0
+        var loading = 0
+        val progress = mutableListOf<Int>()
+        suspend fun read(next: () -> Boolean) = readPages(
+            // Al cambiar de página se ve un momento la anterior y luego nada.
+            { if (loading-- > 0) (if (loading == 1) pages[open - 1] else emptyList()) else pages[open] },
+            { next().also { if (it) loading = 2 } },
+            { progress += it },
+        ) {}
+        assertEquals(listOf("1", "2", "3", "4", "5"), read { (open < 2).also { if (it) open++ } }.map { it.externalId })
+        assertEquals(listOf(2, 4, 5), progress)
+        // Si el botón sigue ahí en la última página pero no cambia nada, se acaba igual.
+        loading = 0
+        assertEquals(listOf("4", "5"), readPages({ pages[2] }, { true }) {}.map { it.externalId })
+        assertEquals(emptyList<Wish>(), readPages({ emptyList() }, { true }) {})
     }
 
     @Test fun `los precios de CeX se piden uno a uno y se para si no deja`() = runBlocking {

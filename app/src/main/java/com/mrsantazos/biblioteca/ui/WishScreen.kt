@@ -277,6 +277,8 @@ internal fun OfferRow(offer: Wish, edition: String?, modifier: Modifier = Modifi
             when {
                 offer.free -> "Gratis"
                 offer.price != null -> formatPrice(offer.price)
+                // CeX siempre enseña el precio de lo que tiene.
+                offer.source == WishSource.CEX -> "Agotado"
                 else -> "Sin precio"
             },
             style = MaterialTheme.typography.titleSmall,

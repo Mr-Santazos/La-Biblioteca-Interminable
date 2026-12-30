@@ -1,6 +1,7 @@
 package com.mrsantazos.biblioteca.ui
 
 import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,13 +24,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mrsantazos.biblioteca.data.Wish
+import com.mrsantazos.biblioteca.stores.readPages
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.resume
 
 /**
  * Cómo se lee la lista de deseos en la web de una tienda.
@@ -41,6 +47,8 @@ class WishWeb(
     val listUrl: String?,
     val help: String,
     val script: String,
+    /** Pasa a la página siguiente de la lista, si puede tener varias. */
+    val nextScript: String?,
     val parse: (String) -> List<Wish>,
 )
 
@@ -56,6 +64,8 @@ fun WishImportScreen(
     var windows by remember { mutableStateOf<WebWindows?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<Wish>?>(null) }
+    var reading by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
     BackHandler(canGoBack) { windows?.goBack() }
     NeonScaffold(
         topBar = {
@@ -71,16 +81,31 @@ fun WishImportScreen(
             )
             WishWebView(web.startUrl, Modifier.weight(1f).fillMaxWidth(), { canGoBack = it }) { windows = it }
             Button(
+                enabled = reading == null,
                 onClick = {
-                    windows?.main?.evaluateJavascript(web.script) { quoted ->
-                        found = runCatching { web.parse(Json.decodeFromString<String>(quoted)) }.getOrDefault(emptyList())
+                    val page = windows?.main ?: return@Button
+                    reading = 0
+                    scope.launch {
+                        found = readPages(
+                            read = { page.run(web.script)?.let { runCatching { web.parse(it) }.getOrNull() }.orEmpty() },
+                            next = { web.nextScript?.let { page.run(it) } == "true" },
+                            onProgress = { reading = it },
+                        )
+                        reading = null
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-            ) { Text("Importar") }
+            ) { Text(reading?.let { "Leyendo la lista… $it" } ?: "Importar") }
         }
     }
     found?.let { wishes -> ImportDialog(wishes, previous, onImport) { found = null } }
+}
+
+/** Lo que devuelve un script, que siempre es un texto. Nulo si falla. */
+private suspend fun WebView.run(script: String): String? = suspendCancellableCoroutine { waiting ->
+    evaluateJavascript(script) { quoted ->
+        if (waiting.isActive) waiting.resume(runCatching { Json.decodeFromString<String>(quoted) }.getOrNull())
+    }
 }
 
 /** Enseña lo que se ha leído para poder quitar lo que sobre: la página puede llevar también recomendaciones. */

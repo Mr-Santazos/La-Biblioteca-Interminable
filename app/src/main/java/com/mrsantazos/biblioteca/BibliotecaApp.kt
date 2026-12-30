@@ -121,8 +121,9 @@ class AppContainer(private val context: Context) {
             { steam.wishlist(it) },
             mapOf(
                 WishSource.INSTANT_GAMING to { instantGaming.refresh(it) },
-                WishSource.CEX to { cex.refresh(it) },
                 WishSource.MANUAL to { manualWishes.refresh(it) },
+                // La última, porque es la más lenta: se pregunta juego a juego.
+                WishSource.CEX to { cex.refresh(it) },
             ),
         )
     }

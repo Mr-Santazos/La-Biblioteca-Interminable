@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.12.2
+
+La lista de CeX se importa entera aunque ocupe varias páginas.
+
+- Pulsa «Importar» en la primera página y las demás se leen solas.
+- Los juegos que CeX no tiene ahora salen como «Agotado».
+
 ## 0.12.1
 
 Corrige los nombres y las consolas al importar la lista de CeX.
