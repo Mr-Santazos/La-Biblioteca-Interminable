@@ -290,8 +290,7 @@ fun WishScreen(
     var showRemoved by rememberSaveable { mutableStateOf(false) }
     if (showRemoved && removed.isNotEmpty()) RemovedDialog(removed, onRestore) { showRemoved = false }
     val list = rememberLazyListState()
-    // Al buscar, los resultados se ven justo debajo del buscador, sin los botones de importar por medio.
-    BackToTopWhenChanged(text) { list.scrollToItem(if (text.isBlank()) 0 else 1) }
+    BackToTopWhenChanged(text) { list.scrollToItem(0) }
     // Al marcar un favorito, el juego sube, pero la lista se queda donde estaba.
     var shownFavorites by remember { mutableStateOf<Set<String>>(favorites) }
     SideEffect {
@@ -338,18 +337,21 @@ fun WishScreen(
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WishSource.entries.forEach { source ->
-                            val current = status.find { it.source == source }
-                            if (source != WishSource.MANUAL || current?.error != null) SourceLine(source, current)
-                        }
-                        Text("Importar mi lista de:", style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(WishSource.INSTANT_GAMING, WishSource.CEX).forEach { source ->
-                                OutlinedButton(onClick = { onImport(source) }, modifier = Modifier.weight(1f)) { Text(source.label) }
+                        // Al buscar sobra, y con el teclado abierto taparía los resultados.
+                        if (text.isBlank()) {
+                            WishSource.entries.forEach { source ->
+                                val current = status.find { it.source == source }
+                                if (source != WishSource.MANUAL || current?.error != null) SourceLine(source, current)
                             }
-                        }
-                        if (removed.isNotEmpty()) {
-                            TextButton(onClick = { showRemoved = true }) { Text("Ver los borrados ($removedCount)") }
+                            Text("Importar mi lista de:", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(WishSource.INSTANT_GAMING, WishSource.CEX).forEach { source ->
+                                    OutlinedButton(onClick = { onImport(source) }, modifier = Modifier.weight(1f)) { Text(source.label) }
+                                }
+                            }
+                            if (removed.isNotEmpty()) {
+                                TextButton(onClick = { showRemoved = true }) { Text("Ver los borrados ($removedCount)") }
+                            }
                         }
                         if (games.isNotEmpty()) {
                             Row(
