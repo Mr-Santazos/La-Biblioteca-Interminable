@@ -2,6 +2,14 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.16.0
+
+Deseos queda más limpio: filtros, importación y precios están plegados en dos botones.
+
+- Esos botones y el buscador se quedan fijos al desplazar la lista.
+- Los borrados están en «Listas y precios». Si una tienda falla, el botón lo avisa.
+- Al cambiar un filtro o el orden, la lista vuelve al principio.
+
 ## 0.15.0
 
 Deseos tiene buscador, siempre a la vista encima de la lista.

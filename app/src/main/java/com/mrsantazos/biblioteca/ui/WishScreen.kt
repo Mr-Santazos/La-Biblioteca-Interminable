@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,11 +20,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -45,9 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -290,7 +296,10 @@ fun WishScreen(
     var showRemoved by rememberSaveable { mutableStateOf(false) }
     if (showRemoved && removed.isNotEmpty()) RemovedDialog(removed, onRestore) { showRemoved = false }
     val list = rememberLazyListState()
-    BackToTopWhenChanged(text) { list.scrollToItem(0) }
+    BackToTopWhenChanged(query) { list.scrollToItem(0) }
+    var chosenPanel by rememberSaveable { mutableStateOf<WishPanel?>(null) }
+    // Sin deseos, lo primero es importarlos.
+    val panel = if (games.isEmpty()) WishPanel.LISTS else chosenPanel
     // Al marcar un favorito, el juego sube, pero la lista se queda donde estaba.
     var shownFavorites by remember { mutableStateOf<Set<String>>(favorites) }
     SideEffect {
@@ -322,6 +331,89 @@ fun WishScreen(
             if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
             // Fijo, para tenerlo a mano estés donde estés de la lista.
             if (games.isNotEmpty()) SearchField(text, "Buscar en tus deseos") { text = it }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (games.isNotEmpty()) {
+                    val active = listOf(filter != WishFilter.ALL, sources.isNotEmpty(), platforms.isNotEmpty(), onlyFavorites).count { it }
+                    PanelChip(
+                        if (active == 0) "Filtros y orden" else "Filtros y orden ($active)",
+                        open = panel == WishPanel.FILTERS,
+                        highlighted = active > 0,
+                    ) { chosenPanel = if (it) WishPanel.FILTERS else null }
+                }
+                PanelChip(
+                    "Listas y precios",
+                    open = panel == WishPanel.LISTS,
+                    // Plegado, un fallo de una tienda tiene que seguir viéndose.
+                    failed = status.any { it.error != null },
+                ) { chosenPanel = if (it) WishPanel.LISTS else null }
+            }
+            // Los paneles se desplazan por dentro, para que con letra grande no se coman la lista.
+            if (panel != null) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = if (panel == WishPanel.LISTS) Arrangement.spacedBy(8.dp) else Arrangement.Top,
+                ) {
+                    if (panel == WishPanel.FILTERS) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WishFilter.entries.forEach {
+                                FilterChip(
+                                    selected = it == filter,
+                                    onClick = { filter = it },
+                                    label = { Text("${it.label} (${counts[it]})") },
+                                )
+                            }
+                        }
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val lists = WishSource.entries.filter { it in sources || it in usedLists }
+                            val inUse = usedConsoles + platforms
+                            ChoiceChip("Lista", lists, sources, ::listLabel) { sources = it }
+                            ChoiceChip("Consola", consoles.filter { it in inUse }, platforms, { it }) { platforms = it }
+                            FilterChip(
+                                selected = onlyFavorites,
+                                onClick = { onlyFavorites = !onlyFavorites },
+                                label = { Text("Favoritos (${favorites.size})") },
+                            )
+                        }
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = favoritesFirst,
+                                onClick = { favoritesFirst = !favoritesFirst },
+                                label = { Text("Favoritos primero") },
+                            )
+                            WishOrder.entries.forEach {
+                                FilterChip(selected = it == order, onClick = { order = it }, label = { Text(it.label) })
+                            }
+                        }
+                    } else {
+                        WishSource.entries.forEach { source ->
+                            val current = status.find { it.source == source }
+                            if (source != WishSource.MANUAL || current?.error != null) SourceLine(source, current)
+                        }
+                        Text("Importar mi lista de:", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(WishSource.INSTANT_GAMING, WishSource.CEX).forEach { source ->
+                                OutlinedButton(onClick = { onImport(source) }, modifier = Modifier.weight(1f)) { Text(source.label) }
+                            }
+                        }
+                        if (removed.isNotEmpty()) {
+                            TextButton(onClick = { showRemoved = true }) { Text("Ver los borrados ($removedCount)") }
+                        }
+                    }
+                }
+            }
             if (query.isActive && sorted.isNotEmpty()) {
                 Text(
                     counted(sorted.size, "resultado"),
@@ -335,67 +427,6 @@ fun WishScreen(
                 contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Al buscar sobra, y con el teclado abierto taparía los resultados.
-                        if (text.isBlank()) {
-                            WishSource.entries.forEach { source ->
-                                val current = status.find { it.source == source }
-                                if (source != WishSource.MANUAL || current?.error != null) SourceLine(source, current)
-                            }
-                            Text("Importar mi lista de:", style = MaterialTheme.typography.labelLarge)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(WishSource.INSTANT_GAMING, WishSource.CEX).forEach { source ->
-                                    OutlinedButton(onClick = { onImport(source) }, modifier = Modifier.weight(1f)) { Text(source.label) }
-                                }
-                            }
-                            if (removed.isNotEmpty()) {
-                                TextButton(onClick = { showRemoved = true }) { Text("Ver los borrados ($removedCount)") }
-                            }
-                        }
-                        if (games.isNotEmpty()) {
-                            Row(
-                                Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                WishFilter.entries.forEach {
-                                    FilterChip(
-                                        selected = it == filter,
-                                        onClick = { filter = it },
-                                        label = { Text("${it.label} (${counts[it]})") },
-                                    )
-                                }
-                            }
-                            Row(
-                                Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val lists = WishSource.entries.filter { it in sources || it in usedLists }
-                                val inUse = usedConsoles + platforms
-                                ChoiceChip("Lista", lists, sources, ::listLabel) { sources = it }
-                                ChoiceChip("Consola", consoles.filter { it in inUse }, platforms, { it }) { platforms = it }
-                                FilterChip(
-                                    selected = onlyFavorites,
-                                    onClick = { onlyFavorites = !onlyFavorites },
-                                    label = { Text("Favoritos (${favorites.size})") },
-                                )
-                            }
-                            Row(
-                                Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                FilterChip(
-                                    selected = favoritesFirst,
-                                    onClick = { favoritesFirst = !favoritesFirst },
-                                    label = { Text("Favoritos primero") },
-                                )
-                                WishOrder.entries.forEach {
-                                    FilterChip(selected = it == order, onClick = { order = it }, label = { Text(it.label) })
-                                }
-                            }
-                        }
-                    }
-                }
                 if (sorted.isEmpty() && games.isNotEmpty()) {
                     item { Text("Ningún juego coincide", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
@@ -404,6 +435,29 @@ fun WishScreen(
         }
     }
 }
+
+/** Lo que se despliega encima de la lista. Solo uno a la vez, para dejar sitio a los juegos. */
+private enum class WishPanel { FILTERS, LISTS }
+
+@Composable
+private fun PanelChip(
+    label: String,
+    open: Boolean,
+    highlighted: Boolean = false,
+    failed: Boolean = false,
+    onOpen: (Boolean) -> Unit,
+) = FilterChip(
+    selected = highlighted,
+    onClick = { onOpen(!open) },
+    label = { Text(label, color = if (failed) MaterialTheme.colorScheme.error else Color.Unspecified) },
+    leadingIcon = if (failed) {
+        { Icon(Icons.Filled.Warning, "Con fallos", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) }
+    } else {
+        null
+    },
+    trailingIcon = { Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp)) },
+    modifier = Modifier.semantics { stateDescription = if (open) "Desplegado" else "Plegado" },
+)
 
 /** Los deseos borrados, para poder recuperarlos. */
 @Composable

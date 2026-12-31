@@ -546,7 +546,16 @@ class ScreensTest {
         compose.onNodeWithText("−46 %").assertExists()
         compose.onNodeWithText("32,49 €").performClick()
         assertEquals("ELDEN RING", opened)
+        // Plegado, pero el fallo de Instant Gaming se ve.
+        compose.onNodeWithText("Importar mi lista de:").assertDoesNotExist()
+        compose.onNodeWithText("Me faltan (3)").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Con fallos"), useUnmergedTree = true).assertExists()
         capture("deseos")
+        compose.onNodeWithText("Listas y precios").performClick()
+        compose.onNodeWithText("Sin conexión con www.instant-gaming.com", substring = true).assertExists()
+        capture("deseos-listas")
+        compose.onNodeWithText("Filtros y orden").performClick()
+        compose.onNodeWithText("Importar mi lista de:").assertDoesNotExist()
         compose.onNodeWithText("Me faltan (3)").performClick()
         compose.onAllNodes(hasText("Ya lo tienes en", substring = true)).assertCountEquals(0)
         compose.onNodeWithText("Hollow Knight: Silksong").assertExists()
@@ -581,6 +590,7 @@ class ScreensTest {
             }
         }
         compose.onNodeWithText("Añadidos a mano", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Listas y precios").performClick()
         compose.onNodeWithText("Instant Gaming").performClick()
         compose.onNode(hasText("CeX") and hasClickAction()).performClick()
         assertEquals(listOf(WishSource.INSTANT_GAMING, WishSource.CEX), importing)
@@ -634,22 +644,25 @@ class ScreensTest {
                 listOf(Wish(WishSource.CEX, "9", "Zelda", "", platform = "Wii")), { restored = it },
             ) { HomeBar(HomeTab.WISHES) {} }
         }
+        compose.onNodeWithText("Filtros y orden").performClick()
         compose.onNodeWithText("Consola").performClick()
         compose.onAllNodes(hasText("PS4")).assertCountEquals(0)
         compose.onNode(hasText("Wii") and hasClickAction()).performClick()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("2 resultados").assertExists()
-        // Que no lo tape el botón de añadir.
-        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
         compose.onNode(hasContentDescription("Añadir a favoritos")).performClick()
-        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.onNodeWithText("Favoritos (2)").assertExists()
         capture("deseos-filtros")
+        // Los botones siguen a la vista con la lista abajo del todo, y plegados dicen que hay un filtro.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+        compose.onNodeWithText("Filtros y orden (1)").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Favoritos (2)").assertDoesNotExist()
         compose.onNodeWithText("Buscar en tus deseos").performTextInput("oka")
         compose.onNodeWithText("Okami").assertExists()
         compose.onNodeWithText("Nunchuk").assertDoesNotExist()
         capture("deseos-buscar")
         compose.onNode(hasContentDescription("Borrar búsqueda")).performClick()
+        compose.onNodeWithText("Listas y precios").performClick()
         compose.onNodeWithText("Ver los borrados (1)").performClick()
         compose.onNodeWithText("Recuperar").performClick()
         assertEquals(listOf("Zelda"), restored.map { it.title })
