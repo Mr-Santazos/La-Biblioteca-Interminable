@@ -43,4 +43,21 @@ class TitleNormalizerTest {
             assertEquals(title, TitleNormalizer.withoutShop(title))
         }
     }
+
+    @Test fun `el articulo puede ir al final`() {
+        for ((written, title) in listOf(
+            "Last Guardian, The" to "The Last Guardian",
+            "Last Guardian™, The" to "The Last Guardian",
+            "Witcher 3, The: Wild Hunt" to "The Witcher 3: Wild Hunt",
+            "Legend of Zelda, The - Breath of the Wild" to "The Legend of Zelda - Breath of the Wild",
+            "Good, the Bad and the Ugly, The" to "The Good, the Bad and the Ugly",
+            "Boy and His Blob, A" to "A Boy and His Blob",
+            "Abadía del Crimen, La" to "La Abadía del Crimen",
+        )) assertEquals(title, TitleNormalizer.articleFirst(written))
+        for (title in listOf("The Last Guardian™", "Papers, Please", "Good, the Bad", "Hola, La Rioja", "Ni no Kuni, Then")) {
+            assertEquals(title, TitleNormalizer.articleFirst(title))
+        }
+        same("Last Guardian, The", "The Last Guardian™")
+        same("Order 1886, The", "The Order: 1886")
+    }
 }

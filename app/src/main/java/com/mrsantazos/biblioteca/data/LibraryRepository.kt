@@ -177,6 +177,26 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         if (favorite) dao.save(FavoriteWish(titles.first())) else titles.forEach { dao.delete(FavoriteWish(it)) }
     }
 
+    /**
+     * Pasa los favoritos y las uniones de los deseos a sus títulos reducidos de ahora, cuando ha cambiado la forma de
+     * reducirlos. [old] y [new] dan el de antes y el de ahora.
+     */
+    suspend fun renameWishKeys(old: (Wish) -> String, new: (Wish) -> String) = db.withTransaction {
+        val renamed = dao.everyWish().associate { old(it) to new(it) }.filter { (before, after) -> before != after }
+        dao.favoriteWishes().forEach { title ->
+            val now = renamed[title] ?: return@forEach
+            dao.delete(FavoriteWish(title))
+            dao.save(FavoriteWish(now))
+        }
+        dao.wishMerges().forEach { merge ->
+            val now = WishMerge(renamed[merge.title] ?: merge.title, renamed[merge.into] ?: merge.into)
+            if (now == merge) return@forEach
+            dao.deleteWishMerge(merge.title)
+            // Si ya son el mismo sin ayuda, la unión sobra.
+            if (now.title != now.into) dao.save(now)
+        }
+    }
+
     val wishMerges = dao.observeWishMerges()
 
     suspend fun mergeWishes(title: String, into: String) = dao.save(WishMerge(title, into))

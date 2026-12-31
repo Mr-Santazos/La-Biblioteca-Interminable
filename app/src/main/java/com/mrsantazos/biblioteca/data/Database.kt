@@ -78,6 +78,15 @@ interface LibraryDao {
     @Query("UPDATE wishes SET removed = :removed WHERE source = :source AND externalId = :externalId")
     suspend fun setWishRemoved(source: WishSource, externalId: String, removed: Boolean)
 
+    @Query("SELECT * FROM wishes")
+    suspend fun everyWish(): List<Wish>
+
+    @Query("SELECT title FROM favorite_wishes")
+    suspend fun favoriteWishes(): List<String>
+
+    @Query("SELECT * FROM wish_merges")
+    suspend fun wishMerges(): List<WishMerge>
+
     @Query("SELECT title FROM favorite_wishes")
     fun observeFavoriteWishes(): Flow<List<String>>
 

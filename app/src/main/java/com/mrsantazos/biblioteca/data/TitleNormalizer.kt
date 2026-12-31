@@ -31,7 +31,23 @@ object TitleNormalizer {
         "xiv" to "14", "xv" to "15", "xvi" to "16",
     )
 
+    private val articleLast = Regex(
+        "^([^,]+(?:,[^,]+)*?)\\s*,\\s*(the|an?|el|la|los|las|una?|le|les|der|die|das|il)(?=\\s*(?:$|[:(\\[+]|[-–—]\\s))",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** «Last Guardian, The» es «The Last Guardian», y «Witcher 3, The: Wild Hunt», «The Witcher 3: Wild Hunt». */
+    fun articleFirst(title: String): String {
+        val match = articleLast.find(title.trim().replace(trademarks, "")) ?: return title
+        val (name, article) = match.destructured
+        return "$article $name" + title.trim().replace(trademarks, "").substring(match.range.last + 1)
+    }
+
     fun normalize(title: String): String {
+        return normalizeWords(articleFirst(title))
+    }
+
+    private fun normalizeWords(title: String): String {
         val words = searchable(title.replace(trademarks, ""))
         val base = words.replace(edition, "").ifBlank { words }
         return base.split(' ').joinToString(" ") { roman[it] ?: it }
@@ -42,7 +58,8 @@ object TitleNormalizer {
      * El título y otros cada vez más cortos, para buscar su carátula: sin la plataforma y sin la edición.
      * No sirven para unir juegos, porque una edición puede ser otro juego.
      */
-    fun searchVariants(title: String): List<String> {
+    fun searchVariants(original: String): List<String> {
+        val title = articleFirst(original)
         val full = searchable(title.replace(trademarks, ""))
         val plain = searchable(title.replace(trademarks, "").replace(brackets, "")).replace(platforms, "")
         return listOf(full, plain, plain.replace(edition, ""), plain.replace(anyEdition, ""))
@@ -62,6 +79,9 @@ object TitleNormalizer {
 
     /** El título sin ediciones, plataformas ni «VR»: para reconocer el mismo juego vendido de varias formas. */
     fun core(title: String): String = strip(normalize(title), listOf(edition, editions, platforms))
+
+    /** Como [core] hasta la 0.14.1, que no entendía los títulos con el artículo al final. */
+    fun coreBeforeArticles(title: String): String = strip(normalizeWords(title), listOf(edition, editions, platforms))
 
     /** Además, sin lo que suele indicar otra versión del juego, como «Remastered». Solo sirve para sugerir. */
     fun looseCore(title: String): String = strip(normalize(title), listOf(edition, editions, platforms, reissues))

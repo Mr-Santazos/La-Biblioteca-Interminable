@@ -8,7 +8,9 @@ import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.Wish
+import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.WishSource
+import com.mrsantazos.biblioteca.ui.WishedGame
 import com.mrsantazos.biblioteca.info.Duration
 import com.mrsantazos.biblioteca.info.DurationClient
 import com.mrsantazos.biblioteca.info.FoundInfo
@@ -199,6 +201,25 @@ class WishesAndDurationTest {
         assertEquals(setOf("9", "10"), repository.currentWishes(WishSource.INSTANT_GAMING).map { it.externalId }.toSet())
         sync.import(WishSource.INSTANT_GAMING, listOf(more), keep = false)
         assertEquals(listOf(more), repository.currentWishes(WishSource.INSTANT_GAMING))
+    }
+
+    @Test fun `un deseo con el articulo al final se reconoce y conserva su corazon`() = runBlocking {
+        val guardian = Wish(WishSource.CEX, "1", "Last Guardian, The", "", platform = "PS4")
+        val order = Wish(WishSource.CEX, "2", "Order: 1886, The", "", platform = "PS4")
+        val steam = Wish(WishSource.STEAM, "3", "The Order: 1886", "")
+        repository.replaceWishes(WishSource.CEX, listOf(guardian, order))
+        repository.replaceWishes(WishSource.STEAM, listOf(steam))
+        repository.setFavoriteWish(listOf("last guardian the"), true)
+        repository.mergeWishes("order 1886 the", "order 1886")
+        repository.renameWishKeys({ TitleNormalizer.coreBeforeArticles(it.title) }, { TitleNormalizer.core(it.title) })
+        repository.addManual("The Last Guardian™", Store.PHYSICAL, "PS4")
+        assertEquals(emptyList<Any>(), repository.wishMerges.first())
+        val wished = WishedGame.group(repository.wishes.first(), repository.games.first(), repository.favoriteWishes.first())
+            .associateBy { it.title }
+        assertEquals(setOf("The Last Guardian", "The Order: 1886"), wished.keys)
+        assertEquals(true, wished["The Last Guardian"]!!.favorite)
+        assertEquals(listOf("Físico · PS4"), wished["The Last Guardian"]!!.owned?.libraries)
+        assertEquals(2, wished["The Order: 1886"]!!.offers.size)
     }
 
     @Test fun `un deseo borrado no reaparece y se puede recuperar`() = runBlocking {

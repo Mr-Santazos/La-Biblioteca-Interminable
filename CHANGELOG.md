@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.14.2
+
+Reconoce los títulos con el artículo al final: «Last Guardian, The» es «The Last Guardian».
+
+- En Deseos se dice si ya lo tienes, y se junta con el mismo juego de las otras listas.
+- Los favoritos y las uniones que ya tenías se conservan.
+
 ## 0.14.1
 
 La lista de deseos va mucho más fluida cuando tiene cientos de juegos, sobre todo al filtrar.

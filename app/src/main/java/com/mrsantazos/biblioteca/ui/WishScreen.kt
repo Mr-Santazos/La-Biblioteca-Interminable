@@ -159,7 +159,7 @@ data class WishedGame(
             }
         }
 
-        internal fun name(wish: Wish) = names.getOrPut(wish.title) { TitleNormalizer.withoutShop(wish.title) }
+        internal fun name(wish: Wish) = names.getOrPut(wish.title) { TitleNormalizer.articleFirst(TitleNormalizer.withoutShop(wish.title)) }
 
         // La lista se rehace con cada cambio de la biblioteca, y los títulos son casi siempre los mismos.
         private val cores = ConcurrentHashMap<String, String>()

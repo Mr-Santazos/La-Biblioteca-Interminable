@@ -70,7 +70,7 @@ class CexClient(
         private val blanks = Regex("(?:%20|[\\s\\u00a0_+-])+")
         private val notGame = Regex("\\b(?:accesorios?|accessories|mandos?|controllers?|consolas?|consoles?|hardware)\\b", RegexOption.IGNORE_CASE)
         private val condition = Regex(
-            "[,\\s]\\s*\\(?\\d+ dis(?:cos?|cs?|ks?)\\)?\\s*$|,\\s*(?:(?:con|sin|with|without|no|\\+)\\s+[^,]+|(?:un)?boxed|mint|discounted|precintado|cartucho|[ABC])\\s*$",
+            "[,\\s]\\s*\\(?\\d+ dis(?:cos?|cs?|ks?)\\)?\\s*$|,\\s*(?:(?:con|sin|with|without|no|\\+)\\s+[^,]+|(?:un)?boxed|mint|discounted|precintado|cartucho|[BC])\\s*$",
             RegexOption.IGNORE_CASE,
         )
 

@@ -13,6 +13,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.mrsantazos.biblioteca.data.BibliotecaDatabase
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.info.CoverClient
 import com.mrsantazos.biblioteca.info.CoverFiles
@@ -137,6 +138,13 @@ class AppContainer(private val context: Context) {
             repository.retryAfterWikipediaFix()
             done.edit { putBoolean(WIKIPEDIA_FIX, true) }
         }
+        if (!done.getBoolean(ARTICLE_FIX, false)) {
+            repository.renameWishKeys(
+                old = { TitleNormalizer.coreBeforeArticles(TitleNormalizer.withoutShop(it.title)) },
+                new = { TitleNormalizer.core(TitleNormalizer.withoutShop(it.title)) },
+            )
+            done.edit { putBoolean(ARTICLE_FIX, true) }
+        }
         repository.mergeSameGames()
         scheduler.fetchInfo()
     }
@@ -145,5 +153,6 @@ class AppContainer(private val context: Context) {
 
     private companion object {
         const val WIKIPEDIA_FIX = "wikipedia-fix"
+        const val ARTICLE_FIX = "article-fix"
     }
 }
