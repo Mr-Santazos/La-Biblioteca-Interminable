@@ -34,6 +34,7 @@ import com.mrsantazos.biblioteca.data.Language
 import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Merge
 import com.mrsantazos.biblioteca.data.Store
+import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.counts
 import com.mrsantazos.biblioteca.info.Duration
@@ -147,6 +148,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                     HomeTab.WISHES -> WishTab(
                         container,
                         library.wished,
+                        library.removedWishes,
                         onOpen = { nav.navigate(WishRoute(it.best.source.name, it.best.externalId)) },
                         onAdd = { nav.navigate(WishAddRoute) },
                         onImport = { nav.navigate(WishImportRoute(it.name)) },
@@ -226,9 +228,9 @@ fun BibliotecaNavigation(container: AppContainer) {
                     onRetry = { attempt++ },
                     onOpenUrl = browser::openUri,
                     onOpenGame = { nav.navigate(GameRoute(it)) },
-                    onRemove = {
-                        wished.manual?.let { writes.launch { repository.removeWish(it) } }
-                        nav.popBackStack()
+                    onRemove = { removed ->
+                        writes.launch { repository.setWishesRemoved(removed, true) }
+                        if (removed.containsAll(wished.wishes)) nav.popBackStack()
                     },
                     onFavorite = { writes.launch { repository.setFavoriteWish(wished.keys, !wished.favorite) } },
                     others = wishes - wished,
@@ -252,10 +254,12 @@ fun BibliotecaNavigation(container: AppContainer) {
             val previous by remember {
                 repository.wishes.map { all -> all.count { it.source == source } }
             }.collectAsStateWithLifecycle(0)
+            val removed by library.removedWishes.collectAsStateWithLifecycle()
             WishImportScreen(
                 title = source.label,
                 web = remember { wishWeb(container, source) },
                 previous = previous,
+                removed = removed.orEmpty().filter { it.source == source }.mapTo(HashSet()) { it.externalId },
                 onImport = { wishes, keep ->
                     writes.launch { container.wishlist.import(source, wishes, keep) }
                     nav.popBackStack()
@@ -462,6 +466,7 @@ private fun wishDetails(container: AppContainer, wished: WishedGame, attempt: In
 private fun WishTab(
     container: AppContainer,
     wished: StateFlow<List<WishedGame>?>,
+    removedWishes: StateFlow<List<Wish>?>,
     onOpen: (WishedGame) -> Unit,
     onAdd: () -> Unit,
     onImport: (WishSource) -> Unit,
@@ -469,6 +474,7 @@ private fun WishTab(
 ) {
     val repository = container.repository
     val games by wished.collectAsStateWithLifecycle()
+    val removed by removedWishes.collectAsStateWithLifecycle()
     val status by repository.wishStatus.collectAsStateWithLifecycle(null)
     val refreshing by container.wishlist.refreshing.collectAsStateWithLifecycle()
     val refresh: () -> Unit = { writes.launch { container.wishlist.refresh() } }
@@ -484,6 +490,8 @@ private fun WishTab(
         onImport,
         onOpen,
         { writes.launch { repository.setFavoriteWish(it.keys, !it.favorite) } },
+        removed.orEmpty(),
+        { writes.launch { repository.setWishesRemoved(it, false) } },
         bottomBar,
     )
 }

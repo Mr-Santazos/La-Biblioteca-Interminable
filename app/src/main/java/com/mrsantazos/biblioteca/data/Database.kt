@@ -63,17 +63,20 @@ interface LibraryDao {
     @Query("UPDATE games SET queuePosition = :position WHERE id = :id")
     suspend fun setQueuePosition(id: Long, position: Int?)
 
-    @Query("SELECT * FROM wishes")
+    @Query("SELECT * FROM wishes WHERE removed = 0")
     fun observeWishes(): Flow<List<Wish>>
 
-    @Query("SELECT * FROM wishes WHERE source = :source")
-    suspend fun wishes(source: WishSource): List<Wish>
+    @Query("SELECT * FROM wishes WHERE removed = 1")
+    fun observeRemovedWishes(): Flow<List<Wish>>
+
+    @Query("SELECT * FROM wishes WHERE source = :source AND removed = :removed")
+    suspend fun wishes(source: WishSource, removed: Boolean = false): List<Wish>
 
     @Query("DELETE FROM wishes WHERE source = :source")
     suspend fun deleteWishes(source: WishSource)
 
-    @Query("DELETE FROM wishes WHERE source = :source AND externalId = :externalId")
-    suspend fun deleteWish(source: WishSource, externalId: String)
+    @Query("UPDATE wishes SET removed = :removed WHERE source = :source AND externalId = :externalId")
+    suspend fun setWishRemoved(source: WishSource, externalId: String, removed: Boolean)
 
     @Query("SELECT title FROM favorite_wishes")
     fun observeFavoriteWishes(): Flow<List<String>>
@@ -239,7 +242,7 @@ interface LibraryDao {
 
 @Database(
     entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class, Barcode::class, FavoriteWish::class, WishMerge::class],
-    version = 11,
+    version = 12,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -251,6 +254,7 @@ interface LibraryDao {
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
     ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {

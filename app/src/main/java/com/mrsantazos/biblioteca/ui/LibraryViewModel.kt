@@ -183,6 +183,8 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
         repository.wishes, repository.games, repository.favoriteWishes, repository.wishMerges, WishedGame::group,
     ).kept()
 
+    val removedWishes = repository.removedWishes.kept()
+
     private fun <T> Flow<T>.kept(): StateFlow<T?> =
         flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

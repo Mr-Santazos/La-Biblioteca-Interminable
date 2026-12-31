@@ -2,6 +2,13 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.14.0
+
+Se pueden borrar juegos de la lista de deseos con la papelera de su ficha.
+
+- No vuelven a salir al actualizar los precios o la lista, y se pueden recuperar en «Ver los borrados».
+- Se borran solo de la aplicación, no de tu cuenta de la tienda.
+
 ## 0.13.0
 
 Deseos tiene favoritos, filtros por lista y consola, y uniones a mano.

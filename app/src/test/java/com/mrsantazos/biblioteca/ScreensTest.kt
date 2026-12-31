@@ -537,7 +537,7 @@ class ScreensTest {
             WishScreen(
                 wished,
                 listOf(WishStatus(WishSource.STEAM, now), WishStatus(WishSource.INSTANT_GAMING, now, "Sin conexión con www.instant-gaming.com")),
-                false, {}, {}, {}, { opened = it.title }, {},
+                false, {}, {}, {}, { opened = it.title }, {}, emptyList(), {},
             ) { HomeBar(HomeTab.WISHES) {} }
         }
         compose.onNode(hasText("Ya lo tienes en Steam, Epic, Físico · Switch")).assertExists()
@@ -577,7 +577,7 @@ class ScreensTest {
             if (detail) {
                 WishGameScreen(wished["Bloodborne"]!!, WishDetails(), {}, {}, {}, { removed = true }, {}, emptyList(), {}, {}, {})
             } else {
-                WishScreen(wished.values.toList(), emptyList(), false, {}, { detail = true }, { importing += it }, {}, {}) { HomeBar(HomeTab.WISHES) {} }
+                WishScreen(wished.values.toList(), emptyList(), false, {}, { detail = true }, { importing += it }, {}, {}, emptyList(), {}) { HomeBar(HomeTab.WISHES) {} }
             }
         }
         compose.onNodeWithText("Añadidos a mano", substring = true).assertDoesNotExist()
@@ -587,7 +587,10 @@ class ScreensTest {
         capture("deseos-cex")
         compose.onNode(hasContentDescription("Añadir a mano")).performClick()
         compose.onNodeWithText("Pulsa un precio para abrir la tienda.").assertDoesNotExist()
-        compose.onNodeWithText("Quitar de los añadidos a mano").performClick()
+        compose.onNodeWithText("Quitar de los añadidos a mano").assertDoesNotExist() // Solo está ahí: se borra entero.
+        compose.onNode(hasContentDescription("Borrar de la lista")).performClick()
+        assertEquals(false, removed)
+        compose.onNodeWithText("Borrar").performClick()
         assertEquals(true, removed)
     }
 
@@ -619,10 +622,12 @@ class ScreensTest {
         assertEquals(setOf("Xbox Series"), onInstantGaming("Halo (Xbox Series X|S)"))
 
         var favorites by mutableStateOf(setOf("okami"))
+        var restored = emptyList<Wish>()
         show {
             WishScreen(
                 WishedGame.group(wishes, games, favorites), emptyList(), false, {}, {}, {}, {},
                 { favorites = if (it.favorite) favorites - it.key else favorites + it.key },
+                listOf(Wish(WishSource.CEX, "9", "Zelda", "", platform = "Wii")), { restored = it },
             ) { HomeBar(HomeTab.WISHES) {} }
         }
         compose.onNodeWithText("Consola").performClick()
@@ -633,6 +638,9 @@ class ScreensTest {
         compose.onNode(hasContentDescription("Añadir a favoritos")).performClick()
         compose.onNodeWithText("Favoritos (2)").assertExists()
         capture("deseos-filtros")
+        compose.onNodeWithText("Ver los borrados (1)").performClick()
+        compose.onNodeWithText("Recuperar").performClick()
+        assertEquals(listOf("Zelda"), restored.map { it.title })
     }
 
     @Test fun `unir y separar deseados`() {
@@ -701,7 +709,7 @@ class ScreensTest {
             Wish(WishSource.INSTANT_GAMING, "9", "Elden Ring", "", price = 3249),
         )
         var kept = false
-        show { ImportDialog(wishes, 3, { chosen, keep -> imported = chosen; kept = keep }) {} }
+        show { ImportDialog(wishes + Wish(WishSource.INSTANT_GAMING, "8", "Borrado", ""), 3, setOf("8"), { chosen, keep -> imported = chosen; kept = keep }) {} }
         compose.onNodeWithText("Elden Ring · 32,49 €").assertExists()
         compose.onNodeWithText("FC 27 · 40,00 €").performClick()
         compose.onNodeWithText("Conservar también los 3 que importaste antes").performClick()

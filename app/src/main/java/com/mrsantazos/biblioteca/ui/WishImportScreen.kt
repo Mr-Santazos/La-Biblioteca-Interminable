@@ -58,6 +58,7 @@ fun WishImportScreen(
     title: String,
     web: WishWeb,
     previous: Int,
+    removed: Set<String>,
     onImport: (wishes: List<Wish>, keep: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -98,7 +99,7 @@ fun WishImportScreen(
             ) { Text(reading?.let { "Leyendo la lista… $it" } ?: "Importar") }
         }
     }
-    found?.let { wishes -> ImportDialog(wishes, previous, onImport) { found = null } }
+    found?.let { wishes -> ImportDialog(wishes, previous, removed, onImport) { found = null } }
 }
 
 /** Lo que devuelve un script, que siempre es un texto. Nulo si falla. */
@@ -113,11 +114,12 @@ private suspend fun WebView.run(script: String): String? = suspendCancellableCor
 internal fun ImportDialog(
     wishes: List<Wish>,
     previous: Int,
+    removed: Set<String>,
     onImport: (wishes: List<Wish>, keep: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var keep by remember(wishes) { mutableStateOf(false) }
-    var skipped by remember(wishes) { mutableStateOf(emptySet<Wish>()) }
+    var skipped by remember(wishes) { mutableStateOf(wishes.filterTo(HashSet<Wish>()) { it.externalId in removed }.toSet()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (wishes.isEmpty()) "No se ha encontrado ningún juego" else "¿Qué juegos importo?") },
@@ -126,7 +128,7 @@ internal fun ImportDialog(
                 Text("Comprueba que has iniciado sesión y que en la página se ve tu lista de deseos.")
             } else {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-                    Text("Desmarca los que no sean de tu lista.")
+                    Text("Desmarca los que no sean de tu lista." + if (skipped.any { it.externalId in removed }) " Los que borraste salen sin marcar." else "")
                     if (previous > 0) {
                         CheckRow("Conservar también los $previous que importaste antes", keep) { keep = it }
                         HorizontalDivider()

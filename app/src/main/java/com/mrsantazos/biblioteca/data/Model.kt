@@ -250,6 +250,8 @@ data class Wish(
     val free: Boolean = false,
     /** La consola, en las tiendas que venden juegos físicos. */
     val platform: String? = null,
+    /** Borrado por el usuario. Se conserva para que no reaparezca al actualizar la lista, y para poder recuperarlo. */
+    @ColumnInfo(defaultValue = "0") val removed: Boolean = false,
 ) {
     val discount: Int
         get() = if (price == null || fullPrice == null || fullPrice <= price) 0 else ((fullPrice - price) * 100.0 / fullPrice).roundToInt()

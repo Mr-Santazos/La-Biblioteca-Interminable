@@ -201,6 +201,33 @@ class WishesAndDurationTest {
         assertEquals(listOf(more), repository.currentWishes(WishSource.INSTANT_GAMING))
     }
 
+    @Test fun `un deseo borrado no reaparece y se puede recuperar`() = runBlocking {
+        val hades = Wish(WishSource.STEAM, "1", "Hades", "https://x", price = 612)
+        val okami = Wish(WishSource.STEAM, "2", "Okami", "https://y")
+        suspend fun titles() = repository.wishes.first().map { it.title }.sorted()
+        repository.replaceWishes(WishSource.STEAM, listOf(hades, okami))
+        repository.setWishesRemoved(listOf(hades), true)
+        repository.updateWishes(WishSource.STEAM, listOf(hades, okami)) // Precios que ya se estaban buscando.
+        assertEquals(listOf("Okami"), titles())
+        repository.replaceWishes(WishSource.STEAM, listOf(hades, okami))
+        assertEquals(listOf("Okami"), titles())
+        assertEquals(listOf("Hades"), repository.removedWishes.first().map { it.title })
+        repository.setWishesRemoved(repository.removedWishes.first(), false)
+        assertEquals(listOf("Hades", "Okami"), titles())
+
+        // Importar sin elegirlo tampoco lo trae; elegirlo, sí. Y escribirlo a mano otra vez también.
+        repository.setWishesRemoved(listOf(hades), true)
+        repository.importWishes(WishSource.STEAM, listOf(okami), keep = false)
+        assertEquals(1, repository.removedWishes.first().size)
+        repository.importWishes(WishSource.STEAM, listOf(hades), keep = true)
+        assertEquals(listOf("Hades", "Okami"), titles())
+        repository.addWishes(listOf("Celeste"))
+        repository.setWishesRemoved(repository.currentWishes(WishSource.MANUAL), true)
+        repository.addWishes(listOf("Celeste"))
+        assertEquals(listOf("Celeste", "Hades", "Okami"), titles())
+        assertEquals(0, repository.removedWishes.first().size)
+    }
+
     @Test fun `la lista de CeX separa el titulo de la consola`() {
         val wishes = CexClient(http, url).parse(
             """[{"id":"711719","title":"Elden Ring (No DLC)","url":"https://es.webuy.com/product-detail?id=711719",
@@ -276,7 +303,7 @@ class WishesAndDurationTest {
         assertEquals("otro", repository.wishMerges.first().single().into)
         repository.separateWish("balatro")
         assertEquals(0, repository.wishMerges.first().size)
-        repository.removeWish(bloodborne)
+        repository.setWishesRemoved(listOf(bloodborne), true)
         repository.updateWishes(WishSource.MANUAL, listOf(balatro, bloodborne))
         assertEquals(listOf("Balatro"), repository.currentWishes(WishSource.MANUAL).map { it.title })
     }

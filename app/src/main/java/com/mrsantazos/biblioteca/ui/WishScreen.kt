@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -84,6 +86,9 @@ data class WishedGame(
 
     /** Todas las listas en las que está. */
     val wishes = (offers + listOfNotNull(manual)).distinct()
+
+    /** Las tiendas de cuyas cuentas no se borra nada. */
+    val shops get() = wishes.map { it.source }.filter { it != WishSource.MANUAL }.distinct()
 
     val best get() = offers.first()
 
@@ -225,6 +230,8 @@ fun WishScreen(
     onImport: (WishSource) -> Unit,
     onOpen: (WishedGame) -> Unit,
     onFavorite: (WishedGame) -> Unit,
+    removed: List<Wish>,
+    onRestore: (List<Wish>) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     var order by rememberSaveable { mutableStateOf(WishOrder.PRICE) }
@@ -236,6 +243,8 @@ fun WishScreen(
     val query = WishQuery(filter, sources, platforms, onlyFavorites, order, favoritesFirst)
     val sorted = remember(games, query) { query.apply(games) }
     val favorites = remember(games) { games.filter { it.favorite }.mapTo(HashSet()) { it.key } }
+    var showRemoved by rememberSaveable { mutableStateOf(false) }
+    if (showRemoved && removed.isNotEmpty()) RemovedDialog(removed, onRestore) { showRemoved = false }
     val list = rememberLazyListState()
     // Al marcar un favorito, el juego sube, pero la lista se queda donde estaba.
     var shownFavorites by remember { mutableStateOf<Set<String>>(favorites) }
@@ -283,6 +292,9 @@ fun WishScreen(
                             listOf(WishSource.INSTANT_GAMING, WishSource.CEX).forEach { source ->
                                 OutlinedButton(onClick = { onImport(source) }, modifier = Modifier.weight(1f)) { Text(source.label) }
                             }
+                        }
+                        if (removed.isNotEmpty()) {
+                            TextButton(onClick = { showRemoved = true }) { Text("Ver los borrados (${WishedGame.group(removed, emptyList()).size})") }
                         }
                         if (games.isNotEmpty()) {
                             Row(
@@ -342,6 +354,31 @@ fun WishScreen(
         }
     }
 }
+
+/** Los deseos borrados, para poder recuperarlos. */
+@Composable
+internal fun RemovedDialog(removed: List<Wish>, onRestore: (List<Wish>) -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Borrados") },
+    text = {
+        LazyColumn(Modifier.heightIn(max = 400.dp)) {
+            items(WishedGame.group(removed, emptyList()).sortedBy { TitleNormalizer.searchable(it.title) }, key = { it.key }) { game ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(game.title)
+                        Text(
+                            game.wishes.map(WishedGame::shop).distinct().joinToString(", "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { onRestore(game.wishes) }) { Text("Recuperar") }
+                }
+            }
+        }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+)
 
 private fun listLabel(source: WishSource) = if (source == WishSource.MANUAL) "Añadidos a mano" else source.label
 

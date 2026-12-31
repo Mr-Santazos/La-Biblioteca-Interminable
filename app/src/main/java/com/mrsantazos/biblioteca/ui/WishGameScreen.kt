@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.mrsantazos.biblioteca.data.GameInfo
 import com.mrsantazos.biblioteca.data.GameLanguages
+import com.mrsantazos.biblioteca.data.Wish
 import com.mrsantazos.biblioteca.info.Duration
 
 /** Lo que se sabe de un juego deseado. Si ya está en la biblioteca, sale de ella; si no, se busca al abrirlo. */
@@ -59,7 +62,7 @@ fun WishGameScreen(
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenGame: (Long) -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (List<Wish>) -> Unit,
     onFavorite: () -> Unit,
     others: List<WishedGame>,
     onMerge: (WishedGame) -> Unit,
@@ -67,6 +70,22 @@ fun WishGameScreen(
     onBack: () -> Unit,
 ) {
     var merging by rememberSaveable { mutableStateOf(false) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    if (removing) {
+        AlertDialog(
+            onDismissRequest = { removing = false },
+            title = { Text("¿Borrar de la lista?") },
+            text = {
+                val shops = game.shops.joinToString(" y ") { it.label }
+                Text(
+                    (if (shops.isEmpty()) "" else "Se borra de esta lista, no de tu cuenta de $shops, y no volverá al actualizar. ") +
+                        "Podrás recuperarlo en «Ver los borrados».",
+                )
+            },
+            confirmButton = { TextButton(onClick = { removing = false; onRemove(game.wishes) }) { Text("Borrar") } },
+            dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancelar") } },
+        )
+    }
     if (merging) {
         MergeDialog(
             "Elige el juego que da nombre a los dos. Saldrán juntos, con los precios de ambos.",
@@ -84,7 +103,10 @@ fun WishGameScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
-                actions = { FavoriteButton(game.favorite, onFavorite) },
+                actions = {
+                    FavoriteButton(game.favorite, onFavorite)
+                    IconButton(onClick = { removing = true }) { Icon(Icons.Filled.Delete, "Borrar de la lista") }
+                },
             )
         },
     ) { padding ->
@@ -143,8 +165,8 @@ fun WishGameScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (game.manual != null) {
-                    TextButton(onClick = onRemove) { Text("Quitar de los añadidos a mano") }
+                if (game.manual != null && game.shops.isNotEmpty()) {
+                    TextButton(onClick = { onRemove(listOf(game.manual)) }) { Text("Quitar de los añadidos a mano") }
                 }
             }
             Panel {

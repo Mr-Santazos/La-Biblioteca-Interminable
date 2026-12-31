@@ -187,9 +187,21 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
 
     suspend fun currentWishes(source: WishSource) = dao.wishes(source)
 
+    val removedWishes = dao.observeRemovedWishes()
+
+    /** Pone la lista como está en la tienda. Lo borrado sigue borrado. */
     suspend fun replaceWishes(source: WishSource, wishes: List<Wish>) = db.withTransaction {
+        val removed = dao.wishes(source, removed = true).mapTo(HashSet()) { it.externalId }
         dao.deleteWishes(source)
-        dao.saveWishes(wishes)
+        dao.saveWishes(wishes.map { it.copy(removed = it.externalId in removed) })
+        dao.save(WishStatus(source, System.currentTimeMillis()))
+    }
+
+    /** Guarda los que ha elegido el usuario, aunque antes los borrara. Con [keep], junto a los que ya había. */
+    suspend fun importWishes(source: WishSource, wishes: List<Wish>, keep: Boolean) = db.withTransaction {
+        val before = dao.wishes(source, removed = true) + if (keep) dao.wishes(source) else emptyList()
+        dao.deleteWishes(source)
+        dao.saveWishes((before + wishes).associateBy { it.externalId }.values.toList())
         dao.save(WishStatus(source, System.currentTimeMillis()))
     }
 
@@ -209,7 +221,9 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         )
     }
 
-    suspend fun removeWish(wish: Wish) = dao.deleteWish(wish.source, wish.externalId)
+    suspend fun setWishesRemoved(wishes: List<Wish>, removed: Boolean) = db.withTransaction {
+        wishes.forEach { dao.setWishRemoved(it.source, it.externalId, removed) }
+    }
 
     suspend fun setWishError(source: WishSource, error: String) =
         dao.save((dao.wishStatus(source) ?: WishStatus(source)).copy(error = error))

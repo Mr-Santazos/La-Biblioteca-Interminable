@@ -38,8 +38,7 @@ class WishlistSync(
 
     /** Con [keep], se añaden a los que ya se habían importado de esa tienda. */
     suspend fun import(source: WishSource, wishes: List<Wish>, keep: Boolean) {
-        val before = if (keep) repository.currentWishes(source) else emptyList()
-        repository.replaceWishes(source, (before + wishes).associateBy { it.externalId }.values.toList())
+        repository.importWishes(source, wishes, keep)
     }
 
     suspend fun add(titles: List<String>) {
