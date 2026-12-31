@@ -145,6 +145,13 @@ class AppContainer(private val context: Context) {
             )
             done.edit { putBoolean(ARTICLE_FIX, true) }
         }
+        if (!done.getBoolean(LEADING_ARTICLE_FIX, false)) {
+            repository.renameWishKeys(
+                old = { TitleNormalizer.coreWithArticles(TitleNormalizer.withoutShop(it.title)) },
+                new = { TitleNormalizer.core(TitleNormalizer.withoutShop(it.title)) },
+            )
+            done.edit { putBoolean(LEADING_ARTICLE_FIX, true) }
+        }
         repository.mergeSameGames()
         scheduler.fetchInfo()
     }
@@ -154,5 +161,6 @@ class AppContainer(private val context: Context) {
     private companion object {
         const val WIKIPEDIA_FIX = "wikipedia-fix"
         const val ARTICLE_FIX = "article-fix"
+        const val LEADING_ARTICLE_FIX = "leading-article-fix"
     }
 }

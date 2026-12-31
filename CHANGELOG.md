@@ -2,6 +2,12 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.15.0
+
+Deseos tiene buscador, siempre a la vista encima de la lista.
+
+- Junta el mismo juego aunque una tienda no escriba el artículo: «Space for the Unbound» es «A Space for the Unbound».
+
 ## 0.14.2
 
 Reconoce los títulos con el artículo al final: «Last Guardian, The» es «The Last Guardian».

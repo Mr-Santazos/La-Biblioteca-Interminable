@@ -313,24 +313,15 @@ private fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit) {
 }
 
 @Composable
-private fun Header(
-    top: Dp,
-    state: LibraryState,
-    filter: LibraryFilter,
-    onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
-) {
-    Logo(top)
-    if (state.total > 0) Counts(state)
-    if (state.total == 0) return
-
+internal fun SearchField(query: String, hint: String, onQuery: (String) -> Unit) =
     TextField(
-        value = filter.query,
-        onValueChange = { text -> onFilter { it.copy(query = text) } },
-        placeholder = { Text("Buscar en tus bibliotecas") },
+        value = query,
+        onValueChange = onQuery,
+        placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Filled.Search, null) },
         trailingIcon = {
-            if (filter.query.isNotEmpty()) {
-                IconButton(onClick = { onFilter { it.copy(query = "") } }) {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQuery("") }) {
                     Icon(Icons.Filled.Clear, "Borrar búsqueda")
                 }
             }
@@ -344,6 +335,19 @@ private fun Header(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     )
+
+@Composable
+private fun Header(
+    top: Dp,
+    state: LibraryState,
+    filter: LibraryFilter,
+    onFilter: ((LibraryFilter) -> LibraryFilter) -> Unit,
+) {
+    Logo(top)
+    if (state.total > 0) Counts(state)
+    if (state.total == 0) return
+
+    SearchField(filter.query, "Buscar en tus bibliotecas") { text -> onFilter { it.copy(query = text) } }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

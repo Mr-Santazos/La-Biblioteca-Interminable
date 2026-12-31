@@ -222,6 +222,17 @@ class WishesAndDurationTest {
         assertEquals(2, wished["The Order: 1886"]!!.offers.size)
     }
 
+    @Test fun `un deseo sin su articulo se junta y conserva el corazon`() = runBlocking {
+        repository.replaceWishes(WishSource.CEX, listOf(Wish(WishSource.CEX, "1", "Space for the Unbound", "", platform = "Switch", price = 2500)))
+        repository.replaceWishes(WishSource.STEAM, listOf(Wish(WishSource.STEAM, "2", "A Space for the Unbound", "", price = 975)))
+        repository.setFavoriteWish(listOf("a space for the unbound"), true)
+        repository.renameWishKeys({ TitleNormalizer.coreWithArticles(it.title) }, { TitleNormalizer.core(it.title) })
+        val game = WishedGame.group(repository.wishes.first(), emptyList(), repository.favoriteWishes.first()).single()
+        assertEquals("A Space for the Unbound", game.title)
+        assertEquals(true, game.favorite)
+        assertEquals(listOf(null, null), game.editions)
+    }
+
     @Test fun `un deseo borrado no reaparece y se puede recuperar`() = runBlocking {
         val hades = Wish(WishSource.STEAM, "1", "Hades", "https://x", price = 612)
         val okami = Wish(WishSource.STEAM, "2", "Okami", "https://y")

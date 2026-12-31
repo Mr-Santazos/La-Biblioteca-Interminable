@@ -97,12 +97,15 @@ data class WishedGame(
 
     /** La edición de cada oferta, si no es la del título. */
     val editions by lazy {
-        val own = TitleNormalizer.normalize(title)
-        offers.map { offer -> name(offer).takeIf { TitleNormalizer.normalize(it) != own } }
+        val own = plain(title)
+        offers.map { offer -> name(offer).takeIf { plain(it) != own } }
     }
 
     /** Dónde se jugaría cada uno de [wishes]. */
     val platforms by lazy { wishes.map(::platforms) }
+
+    /** Donde mira el buscador: cómo lo llama cada tienda. */
+    val searchText by lazy { (wishes.map(::name) + title).distinct().joinToString(" ", transform = TitleNormalizer::searchable) }
 
     /** Para ordenar por título. */
     val sortKey by lazy { TitleNormalizer.searchable(title) }
@@ -125,6 +128,7 @@ data class WishedGame(
         editions
         platforms
         sortKey
+        searchText
         asGame
     }
 
@@ -169,7 +173,11 @@ data class WishedGame(
 
         private fun core(wish: Wish) = core(name(wish))
 
-        private fun shortest(wishes: List<Wish>) = wishes.map(::name).minBy { TitleNormalizer.normalize(it).length }
+        private fun plain(title: String) = TitleNormalizer.withoutArticle(TitleNormalizer.normalize(title))
+
+        /** El título más corto, sin contar el artículo; de los iguales, el que lo lleva. */
+        private fun shortest(wishes: List<Wish>) =
+            wishes.map(::name).minWith(compareBy({ plain(it).length }, { -TitleNormalizer.normalize(it).length }))
 
         /** El título con el que acaba yendo [key], siguiendo las uniones. */
         private fun root(key: String, into: Map<String, String>): String {
@@ -226,15 +234,17 @@ internal data class WishQuery(
     val onlyFavorites: Boolean = false,
     val order: WishOrder = WishOrder.PRICE,
     val favoritesFirst: Boolean = true,
+    val text: String = "",
 ) {
-    val isActive get() = filter != WishFilter.ALL || sources.isNotEmpty() || consoles.isNotEmpty() || onlyFavorites
+    val isActive get() = filter != WishFilter.ALL || sources.isNotEmpty() || consoles.isNotEmpty() || onlyFavorites || text.isNotBlank()
 
     private fun matching(game: WishedGame) = game.wishes.filterIndexed { index, wish ->
         (sources.isEmpty() || wish.source in sources) && (consoles.isEmpty() || game.platforms[index].any(consoles::contains))
     }
 
     fun apply(games: List<WishedGame>): List<WishedGame> {
-        val found = games.filter { filter.matches(it) && (!onlyFavorites || it.favorite) }
+        val words = TitleNormalizer.searchable(text).split(' ').filter { it.isNotEmpty() }
+        val found = games.filter { game -> words.all { it in game.searchText } }.filter { filter.matches(it) && (!onlyFavorites || it.favorite) }
             .map { it to matching(it) }.filter { it.second.isNotEmpty() }
         val byTitle = compareBy<Pair<WishedGame, List<Wish>>> { it.first.sortKey }
         val sorted = found.sortedWith(
@@ -268,7 +278,8 @@ fun WishScreen(
     var platforms by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var onlyFavorites by rememberSaveable { mutableStateOf(false) }
     var favoritesFirst by rememberSaveable { mutableStateOf(true) }
-    val query = WishQuery(filter, sources, platforms, onlyFavorites, order, favoritesFirst)
+    var text by rememberSaveable { mutableStateOf("") }
+    val query = WishQuery(filter, sources, platforms, onlyFavorites, order, favoritesFirst, text)
     val sorted = remember(games, query) { query.apply(games) }
     val favorites = remember(games) { games.filter { it.favorite }.mapTo(HashSet()) { it.key } }
     // Lo que ofrecen los filtros, que no cambia al usarlos.
@@ -279,6 +290,8 @@ fun WishScreen(
     var showRemoved by rememberSaveable { mutableStateOf(false) }
     if (showRemoved && removed.isNotEmpty()) RemovedDialog(removed, onRestore) { showRemoved = false }
     val list = rememberLazyListState()
+    // Al buscar, los resultados se ven justo debajo del buscador, sin los botones de importar por medio.
+    BackToTopWhenChanged(text) { list.scrollToItem(if (text.isBlank()) 0 else 1) }
     // Al marcar un favorito, el juego sube, pero la lista se queda donde estaba.
     var shownFavorites by remember { mutableStateOf<Set<String>>(favorites) }
     SideEffect {
@@ -308,6 +321,15 @@ fun WishScreen(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            // Fijo, para tenerlo a mano estés donde estés de la lista.
+            if (games.isNotEmpty()) SearchField(text, "Buscar en tus deseos") { text = it }
+            if (query.isActive && sorted.isNotEmpty()) {
+                Text(
+                    counted(sorted.size, "resultado"),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             LazyColumn(
                 state = list,
                 // Abajo queda sitio para el botón de añadir.
@@ -368,13 +390,6 @@ fun WishScreen(
                                 WishOrder.entries.forEach {
                                     FilterChip(selected = it == order, onClick = { order = it }, label = { Text(it.label) })
                                 }
-                            }
-                            if (query.isActive && sorted.isNotEmpty()) {
-                                Text(
-                                    counted(sorted.size, "resultado"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                )
                             }
                         }
                     }

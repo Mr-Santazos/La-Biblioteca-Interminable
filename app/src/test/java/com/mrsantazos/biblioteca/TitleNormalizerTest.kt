@@ -44,6 +44,16 @@ class TitleNormalizerTest {
         }
     }
 
+    @Test fun `el articulo del principio no distingue juegos`() {
+        fun core(title: String) = TitleNormalizer.core(title)
+        assertEquals(core("A Space for the Unbound"), core("Space for the Unbound"))
+        assertEquals(core("La Abadía del Crimen"), core("Abadía del Crimen, La"))
+        assertEquals("la mulana", core("La Mulana"))
+        assertEquals("a", core("A"))
+        assertEquals("the", core("The"))
+        assertNotEquals(core("A Way Out"), core("Way"))
+    }
+
     @Test fun `el articulo puede ir al final`() {
         for ((written, title) in listOf(
             "Last Guardian, The" to "The Last Guardian",

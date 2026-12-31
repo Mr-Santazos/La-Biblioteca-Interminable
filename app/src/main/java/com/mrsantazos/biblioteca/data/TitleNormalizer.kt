@@ -81,7 +81,12 @@ object TitleNormalizer {
     fun core(title: String): String = strip(normalize(title), listOf(edition, editions, platforms))
 
     /** Como [core] hasta la 0.14.1, que no entendía los títulos con el artículo al final. */
-    fun coreBeforeArticles(title: String): String = strip(normalizeWords(title), listOf(edition, editions, platforms))
+    fun coreBeforeArticles(title: String): String = strip(normalizeWords(title), listOf(edition, editions, platforms), ::withoutThe)
+
+    /** Como [core] en la 0.14.2, que solo quitaba «The» del principio. */
+    fun coreWithArticles(title: String): String = strip(normalize(title), listOf(edition, editions, platforms), ::withoutThe)
+
+    private fun withoutThe(title: String) = title.removePrefix("the ").ifEmpty { title }
 
     /** Además, sin lo que suele indicar otra versión del juego, como «Remastered». Solo sirve para sugerir. */
     fun looseCore(title: String): String = strip(normalize(title), listOf(edition, editions, platforms, reissues))
@@ -111,11 +116,17 @@ object TitleNormalizer {
         }
     }
 
-    private fun strip(title: String, endings: List<Regex>): String {
+    // Con una sola palabra detrás se queda: «La Mulana» o «El Shaddai».
+    private val leadingArticle = Regex("^(?:the |(?:an?|el|la|los|las|una?) (?=\\S+ \\S))")
+
+    /** Un título ya reducido, sin el artículo del principio, que unas tiendas escriben y otras no. */
+    fun withoutArticle(normalized: String): String = normalized.replace(leadingArticle, "").ifEmpty { normalized }
+
+    private fun strip(title: String, endings: List<Regex>, unarticled: (String) -> String = ::withoutArticle): String {
         var current = title
         while (true) {
             val next = endings.fold(current) { text, ending -> text.replace(ending, "") }.trim()
-            if (next.isEmpty() || next == current) return current.removePrefix("the ").ifEmpty { current }
+            if (next.isEmpty() || next == current) return unarticled(current)
             current = next
         }
     }

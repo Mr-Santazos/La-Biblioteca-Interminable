@@ -621,6 +621,10 @@ class ScreensTest {
         assertEquals(setOf("Xbox One", "PC"), onInstantGaming("Forza - PC / Xbox One"))
         assertEquals(setOf("Xbox Series"), onInstantGaming("Halo (Xbox Series X|S)"))
 
+        assertEquals(listOf("Hades"), titles(WishQuery(text = " hádes ")))
+        assertEquals(listOf("FC 27"), titles(WishQuery(text = "27 fc")))
+        assertEquals(emptyList<String>(), titles(WishQuery(text = "zelda")))
+
         var favorites by mutableStateOf(setOf("okami"))
         var restored = emptyList<Wish>()
         show {
@@ -635,9 +639,17 @@ class ScreensTest {
         compose.onNode(hasText("Wii") and hasClickAction()).performClick()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("2 resultados").assertExists()
+        // Que no lo tape el botón de añadir.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
         compose.onNode(hasContentDescription("Añadir a favoritos")).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.onNodeWithText("Favoritos (2)").assertExists()
         capture("deseos-filtros")
+        compose.onNodeWithText("Buscar en tus deseos").performTextInput("oka")
+        compose.onNodeWithText("Okami").assertExists()
+        compose.onNodeWithText("Nunchuk").assertDoesNotExist()
+        capture("deseos-buscar")
+        compose.onNode(hasContentDescription("Borrar búsqueda")).performClick()
         compose.onNodeWithText("Ver los borrados (1)").performClick()
         compose.onNodeWithText("Recuperar").performClick()
         assertEquals(listOf("Zelda"), restored.map { it.title })
