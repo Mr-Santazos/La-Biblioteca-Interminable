@@ -272,6 +272,18 @@ data class Account(
     val needsLogin: Boolean = false,
 )
 
+/**
+ * Un juego deseado marcado como favorito. Va aparte de las listas, que se sustituyen al actualizarlas.
+ *
+ * @property title el título reducido con [TitleNormalizer.core], el mismo en todas las tiendas.
+ */
+@Entity(tableName = "favorite_wishes")
+data class FavoriteWish(@PrimaryKey val title: String)
+
+/** Dos títulos reducidos que el usuario ha dicho que son el mismo juego deseado: [title] va con [into]. */
+@Entity(tableName = "wish_merges")
+data class WishMerge(@PrimaryKey val title: String, val into: String)
+
 /** Un código de barras ya identificado, para no volver a buscarlo. */
 @Entity(tableName = "barcodes")
 data class Barcode(

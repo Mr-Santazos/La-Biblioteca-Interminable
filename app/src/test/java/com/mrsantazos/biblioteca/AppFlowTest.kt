@@ -2,7 +2,11 @@ package com.mrsantazos.biblioteca
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToIndex
+import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -30,6 +34,22 @@ class AppFlowTest {
     }
 
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun `al volver de un deseado la lista sigue por donde iba`() {
+        val app = getApplicationContext<BibliotecaApp>()
+        runBlocking { app.container.repository.addWishes((10..60).map { "Juego $it" }) }
+        compose.waitUntilAtLeastOneExists(hasText("Deseos"), 10_000)
+        compose.onNodeWithText("Deseos").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Juego 10"), 10_000)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(40)
+        compose.onNodeWithText("Juego 50").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Precio"), 10_000)
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Lista de deseos"), 10_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("Juego 50").assertIsDisplayed()
+        compose.onNodeWithText("Juego 10").assertDoesNotExist()
+    }
 
     @Test fun `alta de un juego fisico y completarlo`() {
         compose.waitUntilAtLeastOneExists(hasText("Añadir un juego"), 10_000)

@@ -59,6 +59,7 @@ import com.mrsantazos.biblioteca.data.SameGame
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.Wish
+import com.mrsantazos.biblioteca.data.WishMerge
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.WishStatus
 import com.mrsantazos.biblioteca.data.counts
@@ -95,6 +96,7 @@ import com.mrsantazos.biblioteca.ui.SortBy
 import com.mrsantazos.biblioteca.ui.UseImageDialog
 import com.mrsantazos.biblioteca.ui.WishDetails
 import com.mrsantazos.biblioteca.ui.WishGameScreen
+import com.mrsantazos.biblioteca.ui.WishQuery
 import com.mrsantazos.biblioteca.ui.WishScreen
 import com.mrsantazos.biblioteca.ui.WishedGame
 import com.mrsantazos.biblioteca.ui.formatDuration
@@ -535,7 +537,7 @@ class ScreensTest {
             WishScreen(
                 wished,
                 listOf(WishStatus(WishSource.STEAM, now), WishStatus(WishSource.INSTANT_GAMING, now, "Sin conexión con www.instant-gaming.com")),
-                false, {}, {}, {}, { opened = it.title },
+                false, {}, {}, {}, { opened = it.title }, {},
             ) { HomeBar(HomeTab.WISHES) {} }
         }
         compose.onNode(hasText("Ya lo tienes en Steam, Epic, Físico · Switch")).assertExists()
@@ -573,9 +575,9 @@ class ScreensTest {
         var removed = false
         show {
             if (detail) {
-                WishGameScreen(wished["Bloodborne"]!!, WishDetails(), {}, {}, {}, { removed = true }, {})
+                WishGameScreen(wished["Bloodborne"]!!, WishDetails(), {}, {}, {}, { removed = true }, {}, emptyList(), {}, {}, {})
             } else {
-                WishScreen(wished.values.toList(), emptyList(), false, {}, { detail = true }, { importing += it }, {}) { HomeBar(HomeTab.WISHES) {} }
+                WishScreen(wished.values.toList(), emptyList(), false, {}, { detail = true }, { importing += it }, {}, {}) { HomeBar(HomeTab.WISHES) {} }
             }
         }
         compose.onNodeWithText("Añadidos a mano", substring = true).assertDoesNotExist()
@@ -587,6 +589,80 @@ class ScreensTest {
         compose.onNodeWithText("Pulsa un precio para abrir la tienda.").assertDoesNotExist()
         compose.onNodeWithText("Quitar de los añadidos a mano").performClick()
         assertEquals(true, removed)
+    }
+
+    @Test fun `los deseos se filtran por lista y consola y los favoritos van primero`() {
+        val wishes = listOf(
+            Wish(WishSource.STEAM, "1", "Hades", "s", price = 500),
+            Wish(WishSource.CEX, "2", "Hades", "c", price = 2000, platform = "Switch"),
+            Wish(WishSource.CEX, "3", "Okami", "c", price = 900, platform = "Wii"),
+            Wish(WishSource.CEX, "4", "Nunchuk", "c", price = 800, platform = "Wii · accesorio"),
+            Wish(WishSource.INSTANT_GAMING, "5", "FC 27 - Nintendo Switch", "i", price = 4000),
+            Wish(WishSource.MANUAL, "balatro", "Balatro", "https://store.steampowered.com/app/7", price = 1300),
+            Wish(WishSource.MANUAL, "bloodborne", "Bloodborne", ""),
+        )
+        fun titles(query: WishQuery, favorites: Set<String> = emptySet()) = query.apply(WishedGame.group(wishes, games, favorites)).map { it.title }
+        assertEquals(listOf("Nunchuk", "Okami", "Hades"), titles(WishQuery(sources = setOf(WishSource.CEX))))
+        assertEquals(listOf("Balatro", "Bloodborne"), titles(WishQuery(sources = setOf(WishSource.MANUAL))))
+        assertEquals(listOf("Hades", "Balatro"), titles(WishQuery(consoles = setOf("PC"))))
+        assertEquals(listOf("Hades", "FC 27"), titles(WishQuery(consoles = setOf("Switch"))))
+        assertEquals(listOf("Nunchuk", "Okami"), titles(WishQuery(consoles = setOf("Wii"))))
+        // El de CeX es de Switch: Steam no lo convierte en uno de PC de CeX.
+        assertEquals(emptyList<String>(), titles(WishQuery(sources = setOf(WishSource.CEX), consoles = setOf("PC"))))
+        assertEquals(listOf("Okami", "Hades", "Nunchuk"), titles(WishQuery(), setOf("okami")).take(3))
+        assertEquals(listOf("Hades", "Nunchuk", "Okami"), titles(WishQuery(favoritesFirst = false), setOf("okami")).take(3))
+        assertEquals(listOf("Okami"), titles(WishQuery(onlyFavorites = true), setOf("okami")))
+
+        fun onInstantGaming(title: String) = WishedGame.platforms(Wish(WishSource.INSTANT_GAMING, "1", title, ""))
+        assertEquals(setOf("PC"), onInstantGaming("Elden Ring"))
+        assertEquals(setOf("Xbox One", "PC"), onInstantGaming("Forza - PC / Xbox One"))
+        assertEquals(setOf("Xbox Series"), onInstantGaming("Halo (Xbox Series X|S)"))
+
+        var favorites by mutableStateOf(setOf("okami"))
+        show {
+            WishScreen(
+                WishedGame.group(wishes, games, favorites), emptyList(), false, {}, {}, {}, {},
+                { favorites = if (it.favorite) favorites - it.key else favorites + it.key },
+            ) { HomeBar(HomeTab.WISHES) {} }
+        }
+        compose.onNodeWithText("Consola").performClick()
+        compose.onAllNodes(hasText("PS4")).assertCountEquals(0)
+        compose.onNode(hasText("Wii") and hasClickAction()).performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("2 resultados").assertExists()
+        compose.onNode(hasContentDescription("Añadir a favoritos")).performClick()
+        compose.onNodeWithText("Favoritos (2)").assertExists()
+        capture("deseos-filtros")
+    }
+
+    @Test fun `unir y separar deseados`() {
+        val wishes = listOf(
+            Wish(WishSource.CEX, "1", "007: GoldenEye", "c", price = 800, platform = "Wii"),
+            Wish(WishSource.MANUAL, "goldeneye 007", "GoldenEye 007", ""),
+            Wish(WishSource.STEAM, "3", "Hades", "s", price = 500),
+            Wish(WishSource.INSTANT_GAMING, "4", "Bond", "i", price = 900),
+        )
+        fun group(vararg merges: Pair<String, String>, favorites: Set<String> = emptySet()) =
+            WishedGame.group(wishes, games, favorites, merges.map { WishMerge(it.first, it.second) })
+        assertEquals(4, group().size)
+        assertEquals(emptyList<WishedGame.Joined>(), group().flatMap { it.joined })
+        // En cadena, y sin dar vueltas aunque los datos las tuvieran.
+        val bond = group("007 goldeneye" to "goldeneye 007", "bond" to "007 goldeneye", favorites = setOf("bond")).first { it.joined.isNotEmpty() }
+        assertEquals("GoldenEye 007", bond.title)
+        assertEquals(listOf("GoldenEye 007", "007: GoldenEye", "Bond"), bond.joined.map { it.title })
+        assertEquals(true, bond.favorite)
+        assertEquals(listOf(800, 900), bond.offers.map { it.price })
+        assertEquals("goldeneye 007", bond.manual?.externalId)
+        assertEquals(4, group("a" to "b", "b" to "a", "bond" to "bond").size)
+        // Si el que da nombre ya no está en ninguna lista, siguen juntos con otro nombre.
+        assertEquals(3, group("bond" to "nada", "007 goldeneye" to "nada").size)
+
+        val separated = mutableListOf<String>()
+        show { WishGameScreen(bond, WishDetails(info), {}, {}, {}, {}, {}, listOf(bond), {}, { separated += it.title }, {}) }
+        compose.onNodeWithText("Unir con otro deseado").performScrollTo().assertExists()
+        capture("deseo-unido")
+        compose.onAllNodes(hasText("Separar")).assertCountEquals(2)[1].performScrollTo().performClick()
+        assertEquals(listOf("Bond"), separated)
     }
 
     @Test fun `escribir los juegos deseados`() {
@@ -606,7 +682,7 @@ class ScreensTest {
         val hades = WishedGame.group(wishes, games).single()
         var details by mutableStateOf(WishDetails(loading = true))
         val done = mutableListOf<String>()
-        show { WishGameScreen(hades, details, { done += "otra vez" }, { done += it }, { done += "ficha $it" }, {}, {}) }
+        show { WishGameScreen(hades, details, { done += "otra vez" }, { done += it }, { done += "ficha $it" }, {}, {}, listOf(hades), {}, {}, {}) }
         compose.onNodeWithText("Buscando información…").assertExists()
         details = WishDetails(error = "Sin conexión")
         compose.onNodeWithText("Reintentar").performScrollTo().performClick()

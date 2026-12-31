@@ -25,6 +25,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,8 +60,22 @@ fun WishGameScreen(
     onOpenUrl: (String) -> Unit,
     onOpenGame: (Long) -> Unit,
     onRemove: () -> Unit,
+    onFavorite: () -> Unit,
+    others: List<WishedGame>,
+    onMerge: (WishedGame) -> Unit,
+    onSeparate: (WishedGame.Joined) -> Unit,
     onBack: () -> Unit,
 ) {
+    var merging by rememberSaveable { mutableStateOf(false) }
+    if (merging) {
+        MergeDialog(
+            "Elige el juego que da nombre a los dos. Saldrán juntos, con los precios de ambos.",
+            others,
+            { it.title },
+            { merging = false },
+            onMerge,
+        )
+    }
     NeonScaffold(
         topBar = {
             TopAppBar(
@@ -66,6 +84,7 @@ fun WishGameScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
                 },
+                actions = { FavoriteButton(game.favorite, onFavorite) },
             )
         },
     ) { padding ->
@@ -127,6 +146,24 @@ fun WishGameScreen(
                 if (game.manual != null) {
                     TextButton(onClick = onRemove) { Text("Quitar de los añadidos a mano") }
                 }
+            }
+            Panel {
+                Text("Uniones", style = MaterialTheme.typography.titleMedium)
+                if (game.joined.isNotEmpty()) {
+                    Text(
+                        "Has unido estos juegos:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                game.joined.forEach { part ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(part.title, Modifier.weight(1f))
+                        // El primero es el que da nombre: se separan los demás de él.
+                        if (part.key != game.joined.first().key) TextButton(onClick = { onSeparate(part) }) { Text("Separar") }
+                    }
+                }
+                if (others.isNotEmpty()) TextButton(onClick = { merging = true }) { Text("Unir con otro deseado") }
             }
             details.duration?.let { DurationSection(it.main, it.extra, it.full) }
             val languages = @Composable { LanguageSection(details.languages) }

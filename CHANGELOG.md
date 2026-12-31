@@ -2,6 +2,16 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.13.0
+
+Deseos tiene favoritos, filtros por lista y consola, y uniones a mano.
+
+- Se puede elegir una o varias listas (Steam, Instant Gaming, CeX o a mano) y consolas.
+- El corazón marca un juego como favorito. Salen los primeros, y también se pueden ver solos.
+- Desde la ficha se puede unir un deseado con otro, y volver a separarlos.
+- Al filtrar se dice cuántos juegos hay.
+- Al volver de un juego, Deseos y Próximos se quedan a la altura en la que estaban.
+
 ## 0.12.2
 
 La lista de CeX se importa entera aunque ocupe varias páginas.

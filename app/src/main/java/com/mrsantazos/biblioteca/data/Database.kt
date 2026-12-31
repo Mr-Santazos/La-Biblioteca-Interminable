@@ -3,6 +3,7 @@ package com.mrsantazos.biblioteca.data
 import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RoomDatabase
@@ -73,6 +74,21 @@ interface LibraryDao {
 
     @Query("DELETE FROM wishes WHERE source = :source AND externalId = :externalId")
     suspend fun deleteWish(source: WishSource, externalId: String)
+
+    @Query("SELECT title FROM favorite_wishes")
+    fun observeFavoriteWishes(): Flow<List<String>>
+
+    @Upsert suspend fun save(favorite: FavoriteWish)
+
+    @Delete suspend fun delete(favorite: FavoriteWish)
+
+    @Query("SELECT * FROM wish_merges")
+    fun observeWishMerges(): Flow<List<WishMerge>>
+
+    @Upsert suspend fun save(merge: WishMerge)
+
+    @Query("DELETE FROM wish_merges WHERE title = :title")
+    suspend fun deleteWishMerge(title: String)
 
     @Upsert suspend fun saveWishes(wishes: List<Wish>)
 
@@ -222,8 +238,8 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class, Barcode::class],
-    version = 10,
+    entities = [Game::class, Copy::class, Account::class, GameInfo::class, Merge::class, Wish::class, WishStatus::class, KeptApart::class, GameLanguages::class, Barcode::class, FavoriteWish::class, WishMerge::class],
+    version = 11,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -234,6 +250,7 @@ interface LibraryDao {
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 10, to = 11),
     ],
 )
 abstract class BibliotecaDatabase : RoomDatabase() {

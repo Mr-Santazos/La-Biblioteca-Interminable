@@ -170,6 +170,19 @@ class LibraryRepository(private val db: BibliotecaDatabase) {
         dao.setDuration(id, found?.main, found?.extra, found?.full, System.currentTimeMillis())
 
     val wishes = dao.observeWishes()
+    val favoriteWishes = dao.observeFavoriteWishes()
+
+    /** Un juego unido tiene varios títulos: basta uno para que sea favorito. */
+    suspend fun setFavoriteWish(titles: Collection<String>, favorite: Boolean) = db.withTransaction {
+        if (favorite) dao.save(FavoriteWish(titles.first())) else titles.forEach { dao.delete(FavoriteWish(it)) }
+    }
+
+    val wishMerges = dao.observeWishMerges()
+
+    suspend fun mergeWishes(title: String, into: String) = dao.save(WishMerge(title, into))
+
+    suspend fun separateWish(title: String) = dao.deleteWishMerge(title)
+
     val wishStatus = dao.observeWishStatus()
 
     suspend fun currentWishes(source: WishSource) = dao.wishes(source)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,15 +21,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,17 +53,38 @@ import com.mrsantazos.biblioteca.data.Game
 import com.mrsantazos.biblioteca.data.GameWithCopies
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import com.mrsantazos.biblioteca.data.Wish
+import com.mrsantazos.biblioteca.data.WishMerge
 import com.mrsantazos.biblioteca.data.WishSource
 import com.mrsantazos.biblioteca.data.WishStatus
+import com.mrsantazos.biblioteca.scan.BoxTitle
+import com.mrsantazos.biblioteca.scan.consoles
 import com.mrsantazos.biblioteca.stores.ManualWishes
 
 /**
  * Un juego deseado, con lo que cuesta en cada tienda en la que está apuntado, de más barato a más caro.
  *
  * @property manual el deseo escrito a mano, si lo hay. Solo está entre las ofertas si aporta algo.
+ * @property key el título reducido, que no cambia entre tiendas.
+ * @property joined los juegos que ha unido el usuario, si los hay.
  * @property owned el juego de la biblioteca, si ya se tiene.
  */
-data class WishedGame(val title: String, val offers: List<Wish>, val owned: GameWithCopies?, val manual: Wish? = null) {
+data class WishedGame(
+    val title: String,
+    val offers: List<Wish>,
+    val owned: GameWithCopies?,
+    val manual: Wish? = null,
+    val key: String = title,
+    val favorite: Boolean = false,
+    val joined: List<Joined> = emptyList(),
+) {
+    /** Uno de los juegos que forman otro porque el usuario los ha unido. */
+    data class Joined(val key: String, val title: String)
+
+    val keys get() = (listOf(key) + joined.map { it.key }).distinct()
+
+    /** Todas las listas en las que está. */
+    val wishes = (offers + listOfNotNull(manual)).distinct()
+
     val best get() = offers.first()
 
     /** La edición de una oferta, si no es la del título. */
@@ -73,25 +102,63 @@ data class WishedGame(val title: String, val offers: List<Wish>, val owned: Game
         )
 
     companion object {
-        fun group(wishes: List<Wish>, library: List<GameWithCopies>): List<WishedGame> {
+        fun group(
+            wishes: List<Wish>,
+            library: List<GameWithCopies>,
+            favorites: Collection<String> = emptySet(),
+            merges: List<WishMerge> = emptyList(),
+        ): List<WishedGame> {
             val owned = library.filter { it.copies.isNotEmpty() }
             val byAppId = owned.filter { it.game.steamAppId != null }.associateBy { it.game.steamAppId }
             val byTitle = owned.flatMap { item ->
                 (item.copies.map { it.title } + item.game.title).map { TitleNormalizer.core(it) to item }
             }.toMap()
+            val into = merges.associate { it.title to it.into }
             // Cada tienda escribe el título a su manera, y puede tener apuntada otra edición.
-            return wishes.groupBy { TitleNormalizer.core(name(it)) }.map { (key, offers) ->
-                val title = offers.map(::name).minWith(compareBy({ TitleNormalizer.normalize(it).length }, { offers.indexOfFirst { o -> name(o) == it } }))
+            return wishes.groupBy { root(core(it), into) }.map { (key, offers) ->
+                val parts = offers.groupBy(::core)
+                val title = shortest(parts[key] ?: offers)
                 val manual = offers.find { it.source == WishSource.MANUAL }
                 // Su precio es el de Steam: no se repite.
                 val shops = offers - setOfNotNull(manual)
                 val extra = manual?.takeIf { shops.isEmpty() || it.url.isNotEmpty() && shops.none { shop -> shop.source == WishSource.STEAM } }
-                val game = WishedGame(title, (shops + listOfNotNull(extra)).sortedBy(::cost), null, manual)
-                game.copy(owned = byTitle[key] ?: game.steamAppId?.let { byAppId[it] })
+                val game = WishedGame(title, (shops + listOfNotNull(extra)).sortedBy(::cost), null, manual, key)
+                val joined = if (parts.size > 1) parts.map { (part, wishes) -> Joined(part, shortest(wishes)) } else emptyList()
+                game.copy(
+                    joined = joined.sortedBy { it.key != key },
+                    favorite = (parts.keys + key).any { it in favorites },
+                    owned = (listOf(key) + parts.keys).firstNotNullOfOrNull { byTitle[it] } ?: game.steamAppId?.let { byAppId[it] },
+                )
             }
         }
 
         internal fun name(wish: Wish) = TitleNormalizer.withoutShop(wish.title)
+
+        private fun core(wish: Wish) = TitleNormalizer.core(name(wish))
+
+        private fun shortest(wishes: List<Wish>) = wishes.map(::name).minBy { TitleNormalizer.normalize(it).length }
+
+        /** El título con el que acaba yendo [key], siguiendo las uniones. */
+        private fun root(key: String, into: Map<String, String>): String {
+            val seen = mutableSetOf(key)
+            var current = key
+            while (true) current = into[current]?.takeIf(seen::add) ?: return current
+        }
+
+        /** Dónde se jugaría. Vacío si no se sabe. */
+        internal fun platforms(wish: Wish): Set<String> = when (wish.source) {
+            WishSource.STEAM -> setOf(PC)
+            // Casi todo es de PC, y si es de otra plataforma lo dice el título. Algunos valen para las dos.
+            WishSource.INSTANT_GAMING -> setOfNotNull(
+                BoxTitle.platformIn(wish.title).ifEmpty { PC },
+                PC.takeIf { pcTitle.containsMatchIn(wish.title) },
+            )
+            WishSource.CEX -> wish.platform?.substringBefore(" · ")?.takeIf { it in consoles }.let(::setOfNotNull)
+            WishSource.MANUAL -> if (wish.url.isNotEmpty()) setOf(PC) else emptySet()
+        }
+
+        private const val PC = "PC"
+        private val pcTitle = Regex("\\b(?:pc|steam|windows)\\b", RegexOption.IGNORE_CASE)
 
         /** Dónde se vende, y para qué consola si es un juego físico. */
         internal fun shop(wish: Wish) = listOfNotNull(
@@ -118,6 +185,36 @@ enum class WishFilter(val label: String) {
     fun matches(game: WishedGame) = this == ALL || (game.owned != null) == (this == OWNED)
 }
 
+/** Lo que se pide a la lista. De cada juego cuentan solo los precios que cumplen a la vez la lista y la consola. */
+internal data class WishQuery(
+    val filter: WishFilter = WishFilter.ALL,
+    val sources: Set<WishSource> = emptySet(),
+    val consoles: Set<String> = emptySet(),
+    val onlyFavorites: Boolean = false,
+    val order: WishOrder = WishOrder.PRICE,
+    val favoritesFirst: Boolean = true,
+) {
+    val isActive get() = filter != WishFilter.ALL || sources.isNotEmpty() || consoles.isNotEmpty() || onlyFavorites
+
+    private fun matching(game: WishedGame) = game.wishes.filter {
+        (sources.isEmpty() || it.source in sources) && (consoles.isEmpty() || WishedGame.platforms(it).any(consoles::contains))
+    }
+
+    fun apply(games: List<WishedGame>): List<WishedGame> {
+        val found = games.filter { filter.matches(it) && (!onlyFavorites || it.favorite) }
+            .map { it to matching(it) }.filter { it.second.isNotEmpty() }
+        val byTitle = compareBy<Pair<WishedGame, List<Wish>>> { TitleNormalizer.searchable(it.first.title) }
+        val sorted = found.sortedWith(
+            when (order) {
+                WishOrder.PRICE -> compareBy<Pair<WishedGame, List<Wish>>> { it.second.minOf(WishedGame::cost) }.then(byTitle)
+                WishOrder.DISCOUNT -> compareByDescending<Pair<WishedGame, List<Wish>>> { found -> found.second.maxOf { it.discount } }.then(byTitle)
+                WishOrder.TITLE -> byTitle
+            },
+        ).map { it.first }
+        return if (favoritesFirst) sorted.sortedBy { !it.favorite } else sorted
+    }
+}
+
 @Composable
 fun WishScreen(
     games: List<WishedGame>,
@@ -127,21 +224,27 @@ fun WishScreen(
     onAdd: () -> Unit,
     onImport: (WishSource) -> Unit,
     onOpen: (WishedGame) -> Unit,
+    onFavorite: (WishedGame) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     var order by rememberSaveable { mutableStateOf(WishOrder.PRICE) }
     var filter by rememberSaveable { mutableStateOf(WishFilter.ALL) }
-    val sorted = remember(games, order, filter) {
-        val byTitle = compareBy<WishedGame> { TitleNormalizer.searchable(it.title) }
-        games.filter(filter::matches).sortedWith(
-            when (order) {
-                WishOrder.PRICE -> compareBy<WishedGame> { WishedGame.cost(it.best) }.then(byTitle)
-                WishOrder.DISCOUNT -> compareByDescending<WishedGame> { game -> game.offers.maxOf { it.discount } }.then(byTitle)
-                WishOrder.TITLE -> byTitle
-            },
-        )
-    }
+    var sources by rememberSaveable { mutableStateOf(emptySet<WishSource>()) }
+    var platforms by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var onlyFavorites by rememberSaveable { mutableStateOf(false) }
+    var favoritesFirst by rememberSaveable { mutableStateOf(true) }
+    val query = WishQuery(filter, sources, platforms, onlyFavorites, order, favoritesFirst)
+    val sorted = remember(games, query) { query.apply(games) }
+    val favorites = remember(games) { games.filter { it.favorite }.mapTo(HashSet()) { it.key } }
     val list = rememberLazyListState()
+    // Al marcar un favorito, el juego sube, pero la lista se queda donde estaba.
+    var shownFavorites by remember { mutableStateOf<Set<String>>(favorites) }
+    SideEffect {
+        if (favorites != shownFavorites) {
+            shownFavorites = favorites
+            if (!list.isScrollInProgress) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        }
+    }
     val atTop by remember { derivedStateOf { !list.canScrollBackward } }
     NeonScaffold(
         topBar = {
@@ -198,9 +301,35 @@ fun WishScreen(
                                 Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                val lists = WishSource.entries.filter { source -> source in sources || games.any { game -> game.wishes.any { it.source == source } } }
+                                val inUse = games.flatMapTo(HashSet()) { game -> game.wishes.flatMap(WishedGame::platforms) } + platforms
+                                ChoiceChip("Lista", lists, sources, ::listLabel) { sources = it }
+                                ChoiceChip("Consola", consoles.filter { it in inUse }, platforms, { it }) { platforms = it }
+                                FilterChip(
+                                    selected = onlyFavorites,
+                                    onClick = { onlyFavorites = !onlyFavorites },
+                                    label = { Text("Favoritos (${favorites.size})") },
+                                )
+                            }
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilterChip(
+                                    selected = favoritesFirst,
+                                    onClick = { favoritesFirst = !favoritesFirst },
+                                    label = { Text("Favoritos primero") },
+                                )
                                 WishOrder.entries.forEach {
                                     FilterChip(selected = it == order, onClick = { order = it }, label = { Text(it.label) })
                                 }
+                            }
+                            if (query.isActive && sorted.isNotEmpty()) {
+                                Text(
+                                    counted(sorted.size, "resultado"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
                             }
                         }
                     }
@@ -208,11 +337,23 @@ fun WishScreen(
                 if (sorted.isEmpty() && games.isNotEmpty()) {
                     item { Text("Ningún juego coincide", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                items(sorted, key = { game -> "${game.best.source}:${game.best.externalId}" }) { WishRow(it) { onOpen(it) } }
+                items(sorted, key = { it.key }) { game -> WishRow(game, { onFavorite(game) }) { onOpen(game) } }
             }
         }
     }
 }
+
+private fun listLabel(source: WishSource) = if (source == WishSource.MANUAL) "Añadidos a mano" else source.label
+
+@Composable
+internal fun FavoriteButton(favorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    IconButton(onClick = onClick, modifier = modifier) {
+        if (favorite) {
+            Icon(Icons.Filled.Favorite, "Quitar de favoritos", tint = MaterialTheme.colorScheme.error)
+        } else {
+            Icon(Icons.Filled.FavoriteBorder, "Añadir a favoritos")
+        }
+    }
 
 @Composable
 private fun SourceLine(source: WishSource, status: WishStatus?) {
@@ -220,21 +361,30 @@ private fun SourceLine(source: WishSource, status: WishStatus?) {
         DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
     }
     Text(
-        "${if (source == WishSource.MANUAL) "Añadidos a mano" else source.label}: " + (status?.error ?: updated?.let { "precios de $it".lowercase() } ?: "sin importar"),
+        "${listLabel(source)}: " + (status?.error ?: updated?.let { "precios de $it".lowercase() } ?: "sin importar"),
         style = MaterialTheme.typography.bodySmall,
         color = if (status?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
 @Composable
-private fun WishRow(game: WishedGame, onClick: () -> Unit) {
+private fun WishRow(game: WishedGame, onFavorite: () -> Unit, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClickLabel = "Ver información", onClick = onClick).padding(10.dp),
     ) {
         Cover(game.asGame, Modifier.width(60.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(game.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    game.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                FavoriteButton(game.favorite, onFavorite, Modifier.size(32.dp))
+            }
             game.owned?.let {
                 Text(
                     "Ya lo tienes en ${it.libraries.joinToString(", ")}",

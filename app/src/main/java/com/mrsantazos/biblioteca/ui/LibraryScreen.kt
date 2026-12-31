@@ -221,7 +221,7 @@ fun LibraryScreen(
     }
 }
 
-private fun counted(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
+internal fun counted(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
 
 /** Cuántos juegos hay y cómo van, con los colores de las marcas de las carátulas. */
 @Composable
@@ -408,7 +408,7 @@ private fun LanguageChip(name: String, options: List<Language>, selected: Set<La
 
 /** Filtro desplegable con varias opciones a la vez. No se cierra al elegir, para poder seguir marcando. */
 @Composable
-private fun <T> ChoiceChip(
+internal fun <T> ChoiceChip(
     name: String,
     options: List<T>,
     selected: Set<T>,

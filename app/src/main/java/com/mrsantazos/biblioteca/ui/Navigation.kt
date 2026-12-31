@@ -48,9 +48,9 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -134,13 +134,10 @@ fun BibliotecaNavigation(container: AppContainer) {
                         bottomBar = bar,
                     )
                     HomeTab.QUEUE -> {
-                        val queue by remember {
-                            repository.games.map { all ->
-                                all.filter { it.game.queuePosition != null }.sortedBy { it.game.queuePosition }
-                            }
-                        }.collectAsStateWithLifecycle(emptyList())
+                        val queue by library.queue.collectAsStateWithLifecycle()
+                        val games = queue ?: return@SaveableStateProvider Loading("Próximos juegos", bar)
                         QueueScreen(
-                            games = queue,
+                            games = games,
                             onOpenGame = { nav.navigate(GameRoute(it)) },
                             onMove = { id, up -> writes.launch { repository.moveInQueue(id, up) } },
                             onRemove = { library.setQueued(listOf(it), false) },
@@ -149,6 +146,7 @@ fun BibliotecaNavigation(container: AppContainer) {
                     }
                     HomeTab.WISHES -> WishTab(
                         container,
+                        library.wished,
                         onOpen = { nav.navigate(WishRoute(it.best.source.name, it.best.externalId)) },
                         onAdd = { nav.navigate(WishAddRoute) },
                         onImport = { nav.navigate(WishImportRoute(it.name)) },
@@ -216,11 +214,9 @@ fun BibliotecaNavigation(container: AppContainer) {
         }
         composable<WishRoute> { entry ->
             val route = entry.toRoute<WishRoute>()
-            val game by remember(route) {
-                wishedGames(repository).map { all ->
-                    all.find { game -> game.offers.any { it.source.name == route.source && it.externalId == route.externalId } }
-                }
-            }.collectAsStateWithLifecycle(null)
+            val wished by library.wished.collectAsStateWithLifecycle()
+            val wishes = wished.orEmpty()
+            val game = wishes.find { game -> game.wishes.any { it.source.name == route.source && it.externalId == route.externalId } }
             val browser = LocalUriHandler.current
             game?.let { wished ->
                 var attempt by remember { mutableIntStateOf(0) }
@@ -234,6 +230,10 @@ fun BibliotecaNavigation(container: AppContainer) {
                         wished.manual?.let { writes.launch { repository.removeWish(it) } }
                         nav.popBackStack()
                     },
+                    onFavorite = { writes.launch { repository.setFavoriteWish(wished.keys, !wished.favorite) } },
+                    others = wishes - wished,
+                    onMerge = { writes.launch { repository.mergeWishes(wished.key, it.key) } },
+                    onSeparate = { writes.launch { repository.separateWish(it.key) } },
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -405,8 +405,10 @@ private fun wishWeb(container: AppContainer, source: WishSource) = if (source ==
     )
 }
 
-private fun wishedGames(repository: LibraryRepository): Flow<List<WishedGame>> =
-    combine(repository.wishes, repository.games, WishedGame::group).flowOn(Dispatchers.Default)
+/** Una pestaña mientras se leen sus juegos, que es un momento. */
+@Composable
+private fun Loading(title: String, bottomBar: @Composable () -> Unit) =
+    NeonScaffold(topBar = { NeonTopBar(title) }, bottomBar = bottomBar) {}
 
 @Composable
 private fun wishDetails(container: AppContainer, wished: WishedGame, attempt: Int): WishDetails {
@@ -457,16 +459,33 @@ private fun wishDetails(container: AppContainer, wished: WishedGame, attempt: In
 }
 
 @Composable
-private fun WishTab(container: AppContainer, onOpen: (WishedGame) -> Unit, onAdd: () -> Unit, onImport: (WishSource) -> Unit, bottomBar: @Composable () -> Unit) {
+private fun WishTab(
+    container: AppContainer,
+    wished: StateFlow<List<WishedGame>?>,
+    onOpen: (WishedGame) -> Unit,
+    onAdd: () -> Unit,
+    onImport: (WishSource) -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
     val repository = container.repository
-    val games by remember { wishedGames(repository) }.collectAsStateWithLifecycle(emptyList())
+    val games by wished.collectAsStateWithLifecycle()
     val status by repository.wishStatus.collectAsStateWithLifecycle(null)
     val refreshing by container.wishlist.refreshing.collectAsStateWithLifecycle()
     val refresh: () -> Unit = { writes.launch { container.wishlist.refresh() } }
     // La primera vez se trae sola. Después, con la sincronización diaria o a mano.
     val never = status?.none { it.source == WishSource.STEAM } == true
     LaunchedEffect(never) { if (never) refresh() }
-    WishScreen(games, status.orEmpty(), refreshing, refresh, onAdd, onImport, onOpen, bottomBar)
+    WishScreen(
+        games ?: return Loading("Lista de deseos", bottomBar),
+        status.orEmpty(),
+        refreshing,
+        refresh,
+        onAdd,
+        onImport,
+        onOpen,
+        { writes.launch { repository.setFavoriteWish(it.keys, !it.favorite) } },
+        bottomBar,
+    )
 }
 
 private class RepositoryGameActions(

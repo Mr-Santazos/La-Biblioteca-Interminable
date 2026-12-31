@@ -242,7 +242,12 @@ fun GameScreen(
             label = "De 0 a 100, o vacío para quitarla",
             keyboard = KeyboardType.Number,
         ) { actions.setMetacritic(it.trim().toIntOrNull()) }
-        GameDialog.MERGE -> MergeDialog(others, { dialog = null }, actions::mergeInto)
+        GameDialog.MERGE -> MergeDialog(
+            "Elige el juego que se queda. Tendrá las copias, la valoración y las notas de los dos.",
+            others,
+            { it.title },
+            { dialog = null },
+        ) { actions.mergeInto(it.id) }
         GameDialog.UNMERGE -> UnmergeDialog(item, undoable, { dialog = null }, actions)
         GameDialog.LANGUAGES -> LanguageDialog(languages, { dialog = null }, actions::setLanguages)
         GameDialog.COVER -> CoverDialog(game.title, { dialog = null }, actions)
@@ -745,18 +750,18 @@ private fun TextDialog(
 }
 
 @Composable
-private fun MergeDialog(others: List<Game>, onDismiss: () -> Unit, onMerge: (Long) -> Unit) {
+internal fun <T> MergeDialog(help: String, others: List<T>, title: (T) -> String, onDismiss: () -> Unit, onMerge: (T) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val found = remember(query, others) {
         val wanted = TitleNormalizer.searchable(query)
-        others.filter { wanted in TitleNormalizer.searchable(it.title) }.sortedBy { it.title.lowercase() }
+        others.filter { wanted in TitleNormalizer.searchable(title(it)) }.sortedBy { title(it).lowercase() }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Unir con otro juego") },
         text = {
             Column {
-                Text("Elige el juego que se queda. Tendrá las copias, la valoración y las notas de los dos.")
+                Text(help)
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -765,12 +770,12 @@ private fun MergeDialog(others: List<Game>, onDismiss: () -> Unit, onMerge: (Lon
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
                 LazyColumn(Modifier.heightIn(max = 280.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
-                    items(found, key = { it.id }) { game ->
+                    items(found) { game ->
                         Box(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .clickable { onMerge(game.id); onDismiss() },
+                                .clickable { onMerge(game); onDismiss() },
                             contentAlignment = Alignment.CenterStart,
-                        ) { Text(game.title, style = MaterialTheme.typography.bodyLarge) }
+                        ) { Text(title(game), style = MaterialTheme.typography.bodyLarge) }
                     }
                 }
             }

@@ -10,12 +10,14 @@ import com.mrsantazos.biblioteca.data.LibraryRepository
 import com.mrsantazos.biblioteca.data.Store
 import com.mrsantazos.biblioteca.data.TitleNormalizer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -170,6 +172,19 @@ class LibraryViewModel(private val repository: LibraryRepository) : ViewModel() 
     ) { games, genres, languages, filter ->
         LibraryState.of(games, genres, languages, filter)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
+
+    // Nulos hasta que se cargan. Guardan lo último, para que al volver de una ficha la lista no empiece vacía y
+    // pierda por dónde iba.
+    val queue: StateFlow<List<GameWithCopies>?> = repository.games.map { all ->
+        all.filter { it.game.queuePosition != null }.sortedBy { it.game.queuePosition }
+    }.kept()
+
+    val wished: StateFlow<List<WishedGame>?> = combine(
+        repository.wishes, repository.games, repository.favoriteWishes, repository.wishMerges, WishedGame::group,
+    ).kept()
+
+    private fun <T> Flow<T>.kept(): StateFlow<T?> =
+        flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun forAll(ids: List<Long>, change: suspend LibraryRepository.(Long) -> Unit) {
         viewModelScope.launch { repository.forAll(ids, change) }
