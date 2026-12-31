@@ -36,6 +36,10 @@ internal data class BoxTitle(val title: String, val platform: String) {
             "PC" to "pc(?: dvd| cd)?(?:-rom)?|windows",
         )
 
+        private val wholeWords = platforms.map { (name, pattern) ->
+            name to Regex("(?<![\\p{L}\\p{N}])(?:$pattern)(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+        }
+
         /** Lo que sobra en cualquier sitio. */
         private const val EXTRAS = "video ?games?|video ?juegos?|sony|microsoft|pal|precintado|sealed"
 
@@ -58,8 +62,7 @@ internal data class BoxTitle(val title: String, val platform: String) {
         private val onlyExtras = Regex("(?:(?:$anyPlatform|$ALONE)[\\s:,/-]*)+", RegexOption.IGNORE_CASE)
 
         fun platformIn(text: String): String =
-            platforms.find { Regex("(?<![\\p{L}\\p{N}])(?:${it.second})(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(text) }
-                ?.first.orEmpty()
+            wholeWords.find { (_, words) -> words.containsMatchIn(text) }?.first.orEmpty()
 
         /** «Sony PS4 - God of War (PAL)» es «God of War», de PS4. */
         fun parse(product: String): BoxTitle {

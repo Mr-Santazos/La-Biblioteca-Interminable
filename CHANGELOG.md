@@ -2,6 +2,10 @@
 
 La primera línea de cada versión es la que se ve en el aviso de la aplicación.
 
+## 0.14.1
+
+La lista de deseos va mucho más fluida cuando tiene cientos de juegos, sobre todo al filtrar.
+
 ## 0.14.0
 
 Se pueden borrar juegos de la lista de deseos con la papelera de su ficha.

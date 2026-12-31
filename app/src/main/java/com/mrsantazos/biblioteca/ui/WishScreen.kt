@@ -61,6 +61,7 @@ import com.mrsantazos.biblioteca.data.WishStatus
 import com.mrsantazos.biblioteca.scan.BoxTitle
 import com.mrsantazos.biblioteca.scan.consoles
 import com.mrsantazos.biblioteca.stores.ManualWishes
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Un juego deseado, con lo que cuesta en cada tienda en la que está apuntado, de más barato a más caro.
@@ -92,19 +93,40 @@ data class WishedGame(
 
     val best get() = offers.first()
 
-    /** La edición de una oferta, si no es la del título. */
-    fun edition(offer: Wish) = name(offer).takeIf { TitleNormalizer.normalize(it) != TitleNormalizer.normalize(title) }
+    // Lo que cuesta calcular se guarda: la lista puede tener cientos de juegos, y la pantalla lo pide una y otra vez.
+
+    /** La edición de cada oferta, si no es la del título. */
+    val editions by lazy {
+        val own = TitleNormalizer.normalize(title)
+        offers.map { offer -> name(offer).takeIf { TitleNormalizer.normalize(it) != own } }
+    }
+
+    /** Dónde se jugaría cada uno de [wishes]. */
+    val platforms by lazy { wishes.map(::platforms) }
+
+    /** Para ordenar por título. */
+    val sortKey by lazy { TitleNormalizer.searchable(title) }
+
     val steamAppId
         get() = offers.find { it.source == WishSource.STEAM }?.externalId?.toLongOrNull() ?: manual?.let(ManualWishes::steamAppId)
 
     /** Para enseñar su carátula como las de la biblioteca. */
-    val asGame
-        get() = owned?.game ?: Game(
+    val asGame by lazy {
+        owned?.game ?: Game(
             title = title,
             normalizedTitle = "",
             coverUrl = offers.sortedBy { it.source }.firstNotNullOfOrNull { it.coverUrl },
             steamAppId = steamAppId,
         )
+    }
+
+    /** Hace los cálculos ya, para no dejarlos al hilo de la pantalla. */
+    private fun prepare() {
+        editions
+        platforms
+        sortKey
+        asGame
+    }
 
     companion object {
         fun group(
@@ -116,12 +138,12 @@ data class WishedGame(
             val owned = library.filter { it.copies.isNotEmpty() }
             val byAppId = owned.filter { it.game.steamAppId != null }.associateBy { it.game.steamAppId }
             val byTitle = owned.flatMap { item ->
-                (item.copies.map { it.title } + item.game.title).map { TitleNormalizer.core(it) to item }
+                (item.copies.map { it.title } + item.game.title).distinct().map { core(it) to item }
             }.toMap()
             val into = merges.associate { it.title to it.into }
             // Cada tienda escribe el título a su manera, y puede tener apuntada otra edición.
             return wishes.groupBy { root(core(it), into) }.map { (key, offers) ->
-                val parts = offers.groupBy(::core)
+                val parts = offers.groupBy { core(it) }
                 val title = shortest(parts[key] ?: offers)
                 val manual = offers.find { it.source == WishSource.MANUAL }
                 // Su precio es el de Steam: no se repite.
@@ -133,13 +155,19 @@ data class WishedGame(
                     joined = joined.sortedBy { it.key != key },
                     favorite = (parts.keys + key).any { it in favorites },
                     owned = (listOf(key) + parts.keys).firstNotNullOfOrNull { byTitle[it] } ?: game.steamAppId?.let { byAppId[it] },
-                )
+                ).also { it.prepare() }
             }
         }
 
-        internal fun name(wish: Wish) = TitleNormalizer.withoutShop(wish.title)
+        internal fun name(wish: Wish) = names.getOrPut(wish.title) { TitleNormalizer.withoutShop(wish.title) }
 
-        private fun core(wish: Wish) = TitleNormalizer.core(name(wish))
+        // La lista se rehace con cada cambio de la biblioteca, y los títulos son casi siempre los mismos.
+        private val cores = ConcurrentHashMap<String, String>()
+        private val names = ConcurrentHashMap<String, String>()
+
+        private fun core(title: String) = cores.getOrPut(title) { TitleNormalizer.core(title) }
+
+        private fun core(wish: Wish) = core(name(wish))
 
         private fun shortest(wishes: List<Wish>) = wishes.map(::name).minBy { TitleNormalizer.normalize(it).length }
 
@@ -201,14 +229,14 @@ internal data class WishQuery(
 ) {
     val isActive get() = filter != WishFilter.ALL || sources.isNotEmpty() || consoles.isNotEmpty() || onlyFavorites
 
-    private fun matching(game: WishedGame) = game.wishes.filter {
-        (sources.isEmpty() || it.source in sources) && (consoles.isEmpty() || WishedGame.platforms(it).any(consoles::contains))
+    private fun matching(game: WishedGame) = game.wishes.filterIndexed { index, wish ->
+        (sources.isEmpty() || wish.source in sources) && (consoles.isEmpty() || game.platforms[index].any(consoles::contains))
     }
 
     fun apply(games: List<WishedGame>): List<WishedGame> {
         val found = games.filter { filter.matches(it) && (!onlyFavorites || it.favorite) }
             .map { it to matching(it) }.filter { it.second.isNotEmpty() }
-        val byTitle = compareBy<Pair<WishedGame, List<Wish>>> { TitleNormalizer.searchable(it.first.title) }
+        val byTitle = compareBy<Pair<WishedGame, List<Wish>>> { it.first.sortKey }
         val sorted = found.sortedWith(
             when (order) {
                 WishOrder.PRICE -> compareBy<Pair<WishedGame, List<Wish>>> { it.second.minOf(WishedGame::cost) }.then(byTitle)
@@ -243,6 +271,11 @@ fun WishScreen(
     val query = WishQuery(filter, sources, platforms, onlyFavorites, order, favoritesFirst)
     val sorted = remember(games, query) { query.apply(games) }
     val favorites = remember(games) { games.filter { it.favorite }.mapTo(HashSet()) { it.key } }
+    // Lo que ofrecen los filtros, que no cambia al usarlos.
+    val counts = remember(games) { WishFilter.entries.associateWith { games.count(it::matches) } }
+    val usedLists = remember(games) { games.flatMapTo(HashSet()) { game -> game.wishes.map { it.source } } }
+    val usedConsoles = remember(games) { games.flatMapTo(HashSet()) { it.platforms.flatten() } }
+    val removedCount = remember(removed) { WishedGame.group(removed, emptyList()).size }
     var showRemoved by rememberSaveable { mutableStateOf(false) }
     if (showRemoved && removed.isNotEmpty()) RemovedDialog(removed, onRestore) { showRemoved = false }
     val list = rememberLazyListState()
@@ -294,7 +327,7 @@ fun WishScreen(
                             }
                         }
                         if (removed.isNotEmpty()) {
-                            TextButton(onClick = { showRemoved = true }) { Text("Ver los borrados (${WishedGame.group(removed, emptyList()).size})") }
+                            TextButton(onClick = { showRemoved = true }) { Text("Ver los borrados ($removedCount)") }
                         }
                         if (games.isNotEmpty()) {
                             Row(
@@ -305,7 +338,7 @@ fun WishScreen(
                                     FilterChip(
                                         selected = it == filter,
                                         onClick = { filter = it },
-                                        label = { Text("${it.label} (${games.count(it::matches)})") },
+                                        label = { Text("${it.label} (${counts[it]})") },
                                     )
                                 }
                             }
@@ -313,8 +346,8 @@ fun WishScreen(
                                 Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                val lists = WishSource.entries.filter { source -> source in sources || games.any { game -> game.wishes.any { it.source == source } } }
-                                val inUse = games.flatMapTo(HashSet()) { game -> game.wishes.flatMap(WishedGame::platforms) } + platforms
+                                val lists = WishSource.entries.filter { it in sources || it in usedLists }
+                                val inUse = usedConsoles + platforms
                                 ChoiceChip("Lista", lists, sources, ::listLabel) { sources = it }
                                 ChoiceChip("Consola", consoles.filter { it in inUse }, platforms, { it }) { platforms = it }
                                 FilterChip(
@@ -429,7 +462,7 @@ private fun WishRow(game: WishedGame, onFavorite: () -> Unit, onClick: () -> Uni
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
-            game.offers.forEach { OfferRow(it, game.edition(it), Modifier.padding(vertical = 4.dp)) }
+            game.offers.forEachIndexed { index, offer -> OfferRow(offer, game.editions[index], Modifier.padding(vertical = 4.dp)) }
         }
     }
 }
